@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { moveIn } from '#lib/column-order.svelte.js';
 	import ArrowDownWideNarrow from '@lucide/svelte/icons/arrow-down-wide-narrow';
 	import ArrowUpNarrowWide from '@lucide/svelte/icons/arrow-up-narrow-wide';
 	import Flag from '@lucide/svelte/icons/flag';
@@ -287,6 +288,11 @@
 		const current = columns.filter((c) => c !== id);
 		chosenColumns = on ? [...current, id] : current;
 		if (!on) pinned = pinned.filter((p) => p !== id);
+	}
+
+	/** Puts column `id` next to `target`: after it, or before. Saved with the board. */
+	function moveColumn(id: string, target: string, after: boolean) {
+		chosenColumns = moveIn(columns, id, target, after);
 	}
 
 	function setPinned(id: string, pin: boolean) {
@@ -663,6 +669,7 @@
 		onTag={addTag}
 		onPin={setPinned}
 		onHide={(id) => setColumn(id, false)}
+		onMove={moveColumn}
 		onSelect={(runs, on) =>
 			selection.toggle(
 				runs.map((r) => r.id),

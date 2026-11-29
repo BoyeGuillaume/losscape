@@ -49,6 +49,7 @@
 		MAX_CHECKPOINT_LINES
 	} from '#lib/appearance.svelte.js';
 	import { crossing } from '#lib/charts/crossing.js';
+	import { cursor, moveCursor } from '#lib/charts/cursor.svelte.js';
 	import { nearestMarker, type ChartMarker } from '#lib/charts/markers.js';
 	import { nav } from '#lib/nav.svelte.js';
 	import { notifyError } from '#lib/notify.js';
@@ -570,10 +571,29 @@
 	let pressed: { x: number; step: number | null } | null = null;
 
 	function trackMarker(event: PointerEvent) {
-		if (!shownMarkers.length) return;
 		const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		trackCursor(event.clientX - box.left);
+		if (!shownMarkers.length) return;
 		hoveredMarker = nearestMarker(shownMarkers, event.clientX - box.left, markerPx);
 	}
+
+	// The x under the pointer, for the page's other charts to mark (and theirs, for this one).
+	const me = Symbol('chart');
+	function trackCursor(px: number) {
+		const [lo, hi] = xDomain;
+		const inner = width - padLeft - 6;
+		const x = inner > 0 && hi > lo ? lo + ((px - padLeft) / inner) * (hi - lo) : null;
+		moveCursor(x !== null && x >= lo && x <= hi ? x : null, settings.x, me);
+	}
+	const otherCursor = $derived(
+		cursor.source !== me &&
+			cursor.x !== null &&
+			cursor.axis === settings.x &&
+			cursor.x >= xDomain[0] &&
+			cursor.x <= xDomain[1]
+			? cursor.x
+			: null
+	);
 	const label = $derived(resolve('var(--muted-foreground)'));
 	const colors = $derived(Object.fromEntries(series.map((s) => [s.id, resolve(s.color)])));
 
@@ -955,7 +975,10 @@
 			pressed = { x: e.clientX, step: hoveredMarker?.step ?? null };
 		}}
 		onpointermove={trackMarker}
-		onpointerleave={() => (hoveredMarker = null)}
+		onpointerleave={() => {
+			hoveredMarker = null;
+			moveCursor(null, null, me);
+		}}
 		onclick={(e) => {
 			const step = pressed?.step;
 			if (step != null && Math.abs(e.clientX - pressed!.x) < 4) onMarker?.(step);
@@ -1007,6 +1030,10 @@
 				}}
 			>
 				{#snippet belowMarks()}
+					{#if otherCursor !== null}
+						<!-- Where the pointer is on another chart of the page. -->
+						<Rule x={otherCursor} stroke={label} strokeWidth={1} opacity={0.55} />
+					{/if}
 					{#each shownMarkers as m (m.step)}
 						{@const lit = m.step === hoveredMarker?.step || m.step === selectedMarker}
 						<Rule

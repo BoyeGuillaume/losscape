@@ -1956,3 +1956,54 @@ async fn search_finds_projects_and_runs_its_caller_can_see() {
 fn urlencode(text: &str) -> String {
     url::form_urlencoded::byte_serialize(text.as_bytes()).collect()
 }
+
+#[tokio::test]
+async fn projects_say_how_many_runs_started_each_day() {
+    let server = server!();
+    let mut ids = Vec::new();
+    for _ in 0..4 {
+        let run = RunId::new();
+        server.init(run, false).await;
+        ids.push(uuid::Uuid::from_bytes(*run.as_bytes()));
+    }
+    // Two today, one failed three days ago, one 400 days ago (outside any window).
+    let at =
+        |id: uuid::Uuid, sql: &'static str| sqlx::query(sql).bind(id).execute(server.state.pg());
+    at(ids[2], "UPDATE runs SET created_at = date_trunc('day', now()) - interval '3 days' + interval '12 hours', state = 'failed' WHERE id = $1").await.unwrap();
+    at(
+        ids[3],
+        "UPDATE runs SET created_at = now() - interval '400 days' WHERE id = $1",
+    )
+    .await
+    .unwrap();
+
+    let activity = |uri: &'static str| {
+        let server = &server;
+        async move { listing(server, uri).await[0]["activity"].clone() }
+    };
+    let mut days: Vec<Vec<i64>> =
+        serde_json::from_value(activity("/api/v1/projects?days=30&tz=0").await).unwrap();
+    days.sort();
+    assert_eq!(days, [vec![0, 2, 0], vec![3, 1, 1]]);
+    // Not asked for: nothing computed.
+    assert_eq!(activity("/api/v1/projects").await, serde_json::json!([]));
+
+    // A run late in the evening (UTC) is the next day an hour east of it.
+    at(ids[0], "UPDATE runs SET created_at = date_trunc('day', now()) - interval '5 days' + interval '23 hours 30 minutes' WHERE id = $1").await.unwrap();
+    let utc: Vec<Vec<i64>> =
+        serde_json::from_value(activity("/api/v1/projects?days=30&tz=0").await).unwrap();
+    let east: Vec<Vec<i64>> =
+        serde_json::from_value(activity("/api/v1/projects?days=30&tz=60").await).unwrap();
+    assert!(utc.iter().any(|d| d[0] == 5 && d[1] == 1), "{utc:?}");
+    // In the last hour of a UTC day, it's already tomorrow there: one day further back.
+    let ahead: i32 = sqlx::query_scalar("SELECT (now() + interval '1 hour')::date - now()::date")
+        .fetch_one(server.state.pg())
+        .await
+        .unwrap();
+    let expected = 4 + i64::from(ahead);
+    assert!(
+        east.iter().any(|d| d[0] == expected && d[1] == 1),
+        "{east:?}"
+    );
+    server.stop().await;
+}

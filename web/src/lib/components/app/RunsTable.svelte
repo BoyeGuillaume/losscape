@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ColumnDrag, neighbour } from '#lib/column-order.svelte.js';
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -126,30 +127,15 @@
 	});
 	// ---- Reordering columns: drag a header onto another, or Move left/right in its menu.
 	// Pinned columns move among the pinned ones, the others among the others.
-	let dragging = $state<string | null>(null);
-	let dropAt = $state<{ id: string; after: boolean } | null>(null);
 	const sameSide = (a: string, b: string) => pinned.includes(a) === pinned.includes(b);
-
-	function dragOver(event: DragEvent, id: string) {
-		if (!dragging || dragging === id || !sameSide(dragging, id)) return;
-		event.preventDefault();
-		if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-		const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
-		dropAt = { id, after: event.clientX > box.left + box.width / 2 };
-	}
-
-	function drop(event: DragEvent) {
-		event.preventDefault();
-		if (dragging && dropAt && onMove) onMove(dragging, dropAt.id, dropAt.after);
-		dragging = null;
-		dropAt = null;
-	}
-
-	/** The column `by` places away, on the same side of the pins; null at the end. */
-	function neighbour(id: string, by: -1 | 1): string | null {
-		const side = ordered.filter((c) => sameSide(c.id, id));
-		return side[side.findIndex((c) => c.id === id) + by]?.id ?? null;
-	}
+	const drag = new ColumnDrag((id, target, after) => onMove?.(id, target, after), sameSide);
+	const neighbourOf = (id: string, by: -1 | 1) =>
+		neighbour(
+			ordered.map((c) => c.id),
+			id,
+			by,
+			sameSide
+		);
 
 	/** The best value of each column whose metric has a direction (highlighted). */
 	const best = $derived.by(() => {
@@ -347,31 +333,16 @@
 			</div>
 			{#each ordered as c (c.id)}
 				<!-- Dragging is for the pointer; the keyboard moves columns with the menu below. -->
-				<!-- svelte-ignore a11y_interactive_supports_focus -->
 				<div
 					role="columnheader"
 					class={[
 						'group flex min-w-0 items-center gap-0.5 bg-muted px-2',
 						c.numeric && 'justify-end',
 						onMove && 'cursor-grab active:cursor-grabbing',
-						dragging === c.id && 'opacity-40',
-						dropAt?.id === c.id &&
-							(dropAt.after
-								? 'shadow-[inset_-2px_0_0_var(--primary)]'
-								: 'shadow-[inset_2px_0_0_var(--primary)]')
+						onMove && drag.classes(c.id)
 					]}
 					style={stickyStyle(c)}
-					draggable={onMove ? 'true' : undefined}
-					ondragstart={(e) => {
-						if (!onMove || !e.dataTransfer) return;
-						dragging = c.id;
-						e.dataTransfer.effectAllowed = 'move';
-						e.dataTransfer.setData('text/plain', c.id);
-					}}
-					ondragover={(e) => dragOver(e, c.id)}
-					ondragleave={() => dropAt?.id === c.id && (dropAt = null)}
-					ondrop={drop}
-					ondragend={() => ((dragging = null), (dropAt = null))}
+					{...onMove ? drag.handlers(c.id) : {}}
 					aria-sort={sort.id === c.id
 						? sort.desc
 							? 'descending'
@@ -424,8 +395,8 @@
 								</DropdownMenu.Item>
 							{/if}
 							{#if onMove}
-								{@const left = neighbour(c.id, -1)}
-								{@const right = neighbour(c.id, 1)}
+								{@const left = neighbourOf(c.id, -1)}
+								{@const right = neighbourOf(c.id, 1)}
 								<DropdownMenu.Separator />
 								<DropdownMenu.Item
 									disabled={!left}

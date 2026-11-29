@@ -8,8 +8,11 @@
 			// The colour theme in use last time, before the page draws (src/lib/appearance.svelte.ts).
 			try {
 				var palette = localStorage.getItem('losscape:palette');
-				if (palette && /^[a-z]+$/.test(palette)) document.documentElement.dataset.palette = palette;
-			} catch (e) {}
+				document.documentElement.dataset.palette =
+					palette && /^[a-z]+$/.test(palette) ? palette : 'losscape';
+			} catch (e) {
+				document.documentElement.dataset.palette = 'losscape';
+			}
 		</script>
 		%sveltekit.head%
 	</head>

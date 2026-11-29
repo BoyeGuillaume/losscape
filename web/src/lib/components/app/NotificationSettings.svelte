@@ -381,13 +381,12 @@
 	{/if}
 {/snippet}
 
-<Card.Root id="notifications" class="scroll-mt-16">
+<Card.Root id="notifications" class="scroll-mt-20">
 	<Card.Header>
 		<Card.Title>Notifications</Card.Title>
 		<Card.Description>
-			When runs start and end: finished, failed, stopped, or crashed. Which runs is set per
-			project (in its settings: yours, all, or none) and a run's page can mute it; here is
-			where they reach you.
+			Where you hear about runs starting and ending. Which runs is set in each project's
+			settings.
 		</Card.Description>
 	</Card.Header>
 	<Card.Content class="gap-0">

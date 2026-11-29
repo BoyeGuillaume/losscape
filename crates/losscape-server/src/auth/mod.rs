@@ -132,6 +132,13 @@ impl AuthCaches {
         self.api_keys.lock().expect("not poisoned").clear();
     }
 
+    pub fn forget_user(&self, user_id: i64) {
+        self.roles
+            .lock()
+            .expect("not poisoned")
+            .retain(|(u, _), _| *u != user_id);
+    }
+
     pub fn forget_project(&self, project_id: i64) {
         self.roles
             .lock()

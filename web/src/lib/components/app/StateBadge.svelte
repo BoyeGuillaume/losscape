@@ -21,7 +21,14 @@
 		className
 	)}
 >
-	<span class={cn('size-1.5 rounded-full bg-current', state === 'running' && 'animate-pulse')}
-	></span>
+	<span class="relative grid size-1.5 place-items-center">
+		{#if state === 'running'}
+			<!-- Alive: a halo, still for whoever asked for less motion. -->
+			<span
+				class="absolute size-1.5 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden"
+			></span>
+		{/if}
+		<span class="size-1.5 rounded-full bg-current"></span>
+	</span>
 	{state}
 </span>

@@ -32,3 +32,4 @@ mod tar;
 #[cfg(feature = "testing")]
 pub mod testing;
 pub mod tls;
+pub mod users;

@@ -8,6 +8,10 @@ export type ProjectSummary = {
 	role: Role;
 	runs: number;
 	last_activity_ms: number | null;
+	/** Running now. */
+	running: number;
+	/** Runs started each day, when asked for (`?days=`): [days ago, runs, failed or crashed]. */
+	activity: [number, number, number][];
 };
 
 export type RunSummary = {

@@ -9,6 +9,7 @@ import { notifyError } from '#lib/notify.js';
 export const THEMES = { system: 'System', light: 'Light', dark: 'Dark' } as const;
 /** Colours of the interface, in light and dark (src/routes/layout.css, `data-palette`). */
 export const PALETTES = {
+	losscape: 'Teal',
 	neutral: 'Neutral',
 	slate: 'Slate',
 	stone: 'Stone',
@@ -47,7 +48,7 @@ export type Appearance = {
 
 export const DEFAULTS: Appearance = {
 	theme: 'system',
-	palette: 'neutral',
+	palette: 'losscape',
 	curve: 'straight',
 	chartSize: 'medium',
 	columns: 'auto',

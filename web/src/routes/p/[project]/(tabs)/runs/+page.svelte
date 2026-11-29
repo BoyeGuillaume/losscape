@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { moveIn } from '#lib/column-order.svelte.js';
 	import Archive from '@lucide/svelte/icons/archive';
 	import ArchiveRestore from '@lucide/svelte/icons/archive-arrow-up';
 	import FlaskConical from '@lucide/svelte/icons/flask-conical';
@@ -161,11 +162,7 @@
 
 	/** Puts column `id` next to `target`: after it, or before. */
 	function moveColumn(id: string, target: string, after: boolean) {
-		const rest = columns.filter((c) => c !== id);
-		const at = rest.indexOf(target);
-		if (at < 0) return;
-		rest.splice(after ? at + 1 : at, 0, id);
-		chosenColumns = rest;
+		chosenColumns = moveIn(columns, id, target, after);
 	}
 
 	function setPinned(id: string, pin: boolean) {

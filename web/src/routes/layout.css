@@ -37,6 +37,13 @@
 	--chart-8: #e34948;
 	/* Solid (canvas drops the alpha of translucent tokens like --border). */
 	--chart-grid: #e7e7ea;
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.92 0.1 90);
+	--heat-2: oklch(0.8 0.16 72);
+	--heat-3: oklch(0.66 0.18 55);
+	--heat-4: oklch(0.5 0.18 45);
+	--heat-ink-low: oklch(0.25 0.02 240);
+	--heat-ink-high: oklch(0.99 0 0);
 	/* ANSI colors in console output (0-7 normal, 8-15 bright), readable on the background. */
 	--ansi-0: #3f3f46;
 	--ansi-1: #c4262e;
@@ -98,6 +105,13 @@
 	--chart-7: #9085e9;
 	--chart-8: #e66767;
 	--chart-grid: #2a2a2e;
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.4 0.1 90);
+	--heat-2: oklch(0.54 0.16 72);
+	--heat-3: oklch(0.68 0.18 55);
+	--heat-4: oklch(0.83 0.18 45);
+	--heat-ink-low: oklch(0.97 0 0);
+	--heat-ink-high: oklch(0.2 0.02 240);
 	--ansi-0: #71717a;
 	--ansi-1: #f2777a;
 	--ansi-2: #7fcf8e;
@@ -136,6 +150,75 @@
   they are chosen to be told apart, which a theme shouldn't change.
 */
 
+/* The default: losscape's own, teal (apart from the colours of runs' states and series). */
+[data-palette='losscape'] {
+	--background: oklch(0.995 0.003 200);
+	--foreground: oklch(0.16 0.015 220);
+	--card: oklch(1 0 0);
+	--card-foreground: oklch(0.16 0.015 220);
+	--popover: oklch(1 0 0);
+	--popover-foreground: oklch(0.16 0.015 220);
+	--primary: oklch(0.52 0.105 195);
+	--primary-foreground: oklch(0.985 0 0);
+	--secondary: oklch(0.965 0.012 200);
+	--secondary-foreground: oklch(0.22 0.03 205);
+	--muted: oklch(0.966 0.008 205);
+	--muted-foreground: oklch(0.52 0.02 215);
+	--accent: oklch(0.955 0.03 192);
+	--accent-foreground: oklch(0.32 0.07 198);
+	--border: oklch(0.915 0.012 205);
+	--input: oklch(0.915 0.012 205);
+	--ring: oklch(0.52 0.105 195);
+	--chart-grid: oklch(0.925 0.01 205);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.92 0.06 160);
+	--heat-2: oklch(0.8 0.11 175);
+	--heat-3: oklch(0.66 0.12 195);
+	--heat-4: oklch(0.5 0.1 215);
+	--sidebar: oklch(0.982 0.008 200);
+	--sidebar-foreground: oklch(0.16 0.015 220);
+	--sidebar-primary: oklch(0.52 0.105 195);
+	--sidebar-primary-foreground: oklch(0.985 0 0);
+	--sidebar-accent: oklch(0.945 0.03 192);
+	--sidebar-accent-foreground: oklch(0.3 0.07 198);
+	--sidebar-border: oklch(0.915 0.012 205);
+	--sidebar-ring: oklch(0.52 0.105 195);
+}
+.dark[data-palette='losscape'],
+.dark [data-palette='losscape'] {
+	--background: oklch(0.155 0.012 225);
+	--foreground: oklch(0.97 0.005 200);
+	--card: oklch(0.2 0.014 222);
+	--card-foreground: oklch(0.97 0.005 200);
+	--popover: oklch(0.2 0.014 222);
+	--popover-foreground: oklch(0.97 0.005 200);
+	--primary: oklch(0.78 0.12 188);
+	--primary-foreground: oklch(0.2 0.04 200);
+	--secondary: oklch(0.27 0.015 220);
+	--secondary-foreground: oklch(0.97 0.005 200);
+	--muted: oklch(0.27 0.015 220);
+	--muted-foreground: oklch(0.72 0.02 210);
+	--accent: oklch(0.32 0.05 195);
+	--accent-foreground: oklch(0.97 0.005 200);
+	--border: oklch(1 0 0 / 10%);
+	--input: oklch(1 0 0 / 15%);
+	--ring: oklch(0.78 0.12 188);
+	--chart-grid: oklch(0.28 0.012 222);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.4 0.06 160);
+	--heat-2: oklch(0.54 0.11 175);
+	--heat-3: oklch(0.68 0.12 195);
+	--heat-4: oklch(0.83 0.1 215);
+	--sidebar: oklch(0.185 0.014 223);
+	--sidebar-foreground: oklch(0.97 0.005 200);
+	--sidebar-primary: oklch(0.78 0.12 188);
+	--sidebar-primary-foreground: oklch(0.2 0.04 200);
+	--sidebar-accent: oklch(0.3 0.05 195);
+	--sidebar-accent-foreground: oklch(0.97 0.005 200);
+	--sidebar-border: oklch(1 0 0 / 10%);
+	--sidebar-ring: oklch(0.78 0.12 188);
+}
+
 [data-palette='neutral'] {
 	--background: oklch(1 0 0);
 	--foreground: oklch(0.145 0 0);
@@ -155,6 +238,11 @@
 	--input: oklch(0.922 0 0);
 	--ring: oklch(0.708 0 0);
 	--chart-grid: #e7e7ea;
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.92 0.1 90);
+	--heat-2: oklch(0.8 0.16 72);
+	--heat-3: oklch(0.66 0.18 55);
+	--heat-4: oklch(0.5 0.18 45);
 	--sidebar: oklch(0.985 0 0);
 	--sidebar-foreground: oklch(0.145 0 0);
 	--sidebar-primary: oklch(0.205 0 0);
@@ -184,6 +272,11 @@
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.556 0 0);
 	--chart-grid: #2a2a2e;
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.4 0.1 90);
+	--heat-2: oklch(0.54 0.16 72);
+	--heat-3: oklch(0.68 0.18 55);
+	--heat-4: oklch(0.83 0.18 45);
 	--sidebar: oklch(0.205 0 0);
 	--sidebar-foreground: oklch(0.985 0 0);
 	--sidebar-primary: oklch(0.488 0.243 264.376);
@@ -213,6 +306,11 @@
 	--input: oklch(0.922 0.012 257);
 	--ring: oklch(0.708 0.024 257);
 	--chart-grid: oklch(0.925 0.012 257);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.92 0.1 90);
+	--heat-2: oklch(0.8 0.16 72);
+	--heat-3: oklch(0.66 0.18 55);
+	--heat-4: oklch(0.5 0.18 45);
 	--sidebar: oklch(0.985 0.012 257);
 	--sidebar-foreground: oklch(0.145 0.018 257);
 	--sidebar-primary: oklch(0.279 0.041 260.03);
@@ -242,6 +340,11 @@
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.556 0.024 257);
 	--chart-grid: oklch(0.27 0.012 257);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.4 0.1 90);
+	--heat-2: oklch(0.54 0.16 72);
+	--heat-3: oklch(0.68 0.18 55);
+	--heat-4: oklch(0.83 0.18 45);
 	--sidebar: oklch(0.205 0.012 257);
 	--sidebar-foreground: oklch(0.985 0 0);
 	--sidebar-primary: oklch(0.929 0.013 255.51);
@@ -271,6 +374,11 @@
 	--input: oklch(0.922 0.008 55);
 	--ring: oklch(0.708 0.016 55);
 	--chart-grid: oklch(0.925 0.008 55);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.92 0.1 90);
+	--heat-2: oklch(0.8 0.16 72);
+	--heat-3: oklch(0.66 0.18 55);
+	--heat-4: oklch(0.5 0.18 45);
 	--sidebar: oklch(0.985 0.008 55);
 	--sidebar-foreground: oklch(0.145 0.012 55);
 	--sidebar-primary: oklch(0.268 0.007 34.3);
@@ -300,6 +408,11 @@
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.556 0.016 55);
 	--chart-grid: oklch(0.27 0.008 55);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.4 0.1 90);
+	--heat-2: oklch(0.54 0.16 72);
+	--heat-3: oklch(0.68 0.18 55);
+	--heat-4: oklch(0.83 0.18 45);
 	--sidebar: oklch(0.205 0.008 55);
 	--sidebar-foreground: oklch(0.985 0 0);
 	--sidebar-primary: oklch(0.923 0.003 48.72);
@@ -329,6 +442,11 @@
 	--input: oklch(0.922 0.01 250);
 	--ring: oklch(0.546 0.245 262.88);
 	--chart-grid: oklch(0.925 0.01 250);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.92 0.05 220);
+	--heat-2: oklch(0.8 0.1 235);
+	--heat-3: oklch(0.66 0.17 255);
+	--heat-4: oklch(0.5 0.2 268);
 	--sidebar: oklch(0.985 0.01 250);
 	--sidebar-foreground: oklch(0.145 0.015 250);
 	--sidebar-primary: oklch(0.546 0.245 262.88);
@@ -358,6 +476,11 @@
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.707 0.165 254.62);
 	--chart-grid: oklch(0.27 0.01 250);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.4 0.05 220);
+	--heat-2: oklch(0.54 0.1 235);
+	--heat-3: oklch(0.68 0.17 255);
+	--heat-4: oklch(0.83 0.2 268);
 	--sidebar: oklch(0.205 0.01 250);
 	--sidebar-foreground: oklch(0.985 0 0);
 	--sidebar-primary: oklch(0.707 0.165 254.62);
@@ -387,6 +510,11 @@
 	--input: oklch(0.922 0.01 155);
 	--ring: oklch(0.527 0.154 150.07);
 	--chart-grid: oklch(0.925 0.01 155);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.92 0.08 125);
+	--heat-2: oklch(0.8 0.14 140);
+	--heat-3: oklch(0.66 0.15 150);
+	--heat-4: oklch(0.5 0.13 158);
 	--sidebar: oklch(0.985 0.01 155);
 	--sidebar-foreground: oklch(0.145 0.015 155);
 	--sidebar-primary: oklch(0.527 0.154 150.07);
@@ -416,6 +544,11 @@
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.792 0.209 151.71);
 	--chart-grid: oklch(0.27 0.01 155);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.4 0.08 125);
+	--heat-2: oklch(0.54 0.14 140);
+	--heat-3: oklch(0.68 0.15 150);
+	--heat-4: oklch(0.83 0.13 158);
 	--sidebar: oklch(0.205 0.01 155);
 	--sidebar-foreground: oklch(0.985 0 0);
 	--sidebar-primary: oklch(0.792 0.209 151.71);
@@ -445,6 +578,11 @@
 	--input: oklch(0.922 0.01 10);
 	--ring: oklch(0.586 0.253 17.59);
 	--chart-grid: oklch(0.925 0.01 10);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.92 0.05 10);
+	--heat-2: oklch(0.8 0.11 5);
+	--heat-3: oklch(0.66 0.18 10);
+	--heat-4: oklch(0.5 0.19 15);
 	--sidebar: oklch(0.985 0.01 10);
 	--sidebar-foreground: oklch(0.145 0.015 10);
 	--sidebar-primary: oklch(0.586 0.253 17.59);
@@ -474,6 +612,11 @@
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.712 0.194 13.43);
 	--chart-grid: oklch(0.27 0.01 10);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.4 0.05 10);
+	--heat-2: oklch(0.54 0.11 5);
+	--heat-3: oklch(0.68 0.18 10);
+	--heat-4: oklch(0.83 0.19 15);
 	--sidebar: oklch(0.205 0.01 10);
 	--sidebar-foreground: oklch(0.985 0 0);
 	--sidebar-primary: oklch(0.712 0.194 13.43);
@@ -503,6 +646,11 @@
 	--input: oklch(0.922 0.012 290);
 	--ring: oklch(0.541 0.281 293.01);
 	--chart-grid: oklch(0.925 0.012 290);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.92 0.05 300);
+	--heat-2: oklch(0.8 0.1 295);
+	--heat-3: oklch(0.66 0.17 290);
+	--heat-4: oklch(0.5 0.2 285);
 	--sidebar: oklch(0.985 0.012 290);
 	--sidebar-foreground: oklch(0.145 0.018 290);
 	--sidebar-primary: oklch(0.541 0.281 293.01);
@@ -532,6 +680,11 @@
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.702 0.183 293.54);
 	--chart-grid: oklch(0.27 0.012 290);
+	/* Activity calendars (RunCalendar): few runs to many. */
+	--heat-1: oklch(0.4 0.05 300);
+	--heat-2: oklch(0.54 0.1 295);
+	--heat-3: oklch(0.68 0.17 290);
+	--heat-4: oklch(0.83 0.2 285);
 	--sidebar: oklch(0.205 0.012 290);
 	--sidebar-foreground: oklch(0.985 0 0);
 	--sidebar-primary: oklch(0.702 0.183 293.54);
@@ -592,6 +745,13 @@
 	--radius-2xl: calc(var(--radius) * 1.8);
 	--radius-3xl: calc(var(--radius) * 2.2);
 	--radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Between pages (+layout.svelte): a quick cross-fade, nothing that slows anyone down. */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 140ms;
+	animation-timing-function: ease-out;
 }
 
 @layer base {

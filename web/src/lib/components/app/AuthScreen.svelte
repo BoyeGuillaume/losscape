@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AuthBackdrop from './AuthBackdrop.svelte';
 	import Activity from '@lucide/svelte/icons/activity';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
@@ -140,9 +141,10 @@
 		? `url("${app.info.auth_background}")`
 		: undefined}
 >
+	{#if app.info && !app.info.auth_background}<AuthBackdrop />{/if}
 	{#if !signup}
 		<!-- Sign in: compact, providers first. -->
-		<Card.Root class="w-full max-w-sm">
+		<Card.Root class="relative w-full max-w-sm shadow-lg">
 			<Card.Header class="items-center text-center">
 				<Logo compact class="mx-auto mb-1 w-fit" markClass="size-10" />
 				<Card.Title class="text-xl">Welcome back</Card.Title>
@@ -188,10 +190,10 @@
 	{:else}
 		<!-- Create account: wider, explains what you get. -->
 		<Card.Root
-			class="w-full max-w-4xl overflow-hidden p-0 md:grid md:grid-cols-[5fr_6fr] md:gap-0"
+			class="relative w-full max-w-4xl overflow-hidden p-0 shadow-lg md:grid md:grid-cols-[5fr_6fr] md:gap-0"
 		>
 			<aside
-				class="flex flex-col gap-6 bg-zinc-950 bg-[radial-gradient(ellipse_at_top_left,rgb(42_120_214/0.35),transparent_60%)] p-8 text-zinc-50 dark:bg-zinc-900"
+				class="flex flex-col gap-6 bg-zinc-950 bg-[radial-gradient(ellipse_at_top_left,color-mix(in_oklch,var(--primary)_45%,transparent),transparent_60%)] p-8 text-zinc-50 dark:bg-zinc-900"
 			>
 				<Logo class="[&>span:first-child]:bg-white [&>span:first-child]:text-zinc-950" />
 				<div class="grid gap-2">

@@ -6,8 +6,11 @@ projects are created here, in the web interface, so that a typo doesn't start a 
 
 ## Your projects
 
-**Projects**, the home page, lists the projects you're a member of, with your role, how many
-runs each has and when it was last active. The sidebar lists them too. Open a project and it
+**Projects**, the home page, lists the projects you're a member of, most active first. Each
+shows how many of its runs are running now, and its activity over the last six months, as a
+calendar: a square per day, a column per week (today last), darker the more runs started that
+day. Hover a day to see how many. A project without runs shows how to start one.
+Below: your role, how many runs it has and when it was last active. The sidebar lists them too. Open a project and it
 shows its tabs: **Overview**, **Runs**, **Compare**, **Metrics**, **Tags** and **Settings**.
 
 To find a project or a run by name from anywhere, use [search](search.md).
@@ -39,7 +42,8 @@ At the top, which runs it lists:
 
 - A filter, in the [runs table's syntax](runs.md#filtering): `tag:candidate`, say.
 - What they're sorted by, and which way: choosing an important metric puts the best first.
-- **Columns**, as on the Runs tab.
+- **Columns**, as on the Runs tab, reordered the same way: drag a header, or Move left / Move
+  right in its menu. The order is saved with the board.
 - **Show**: how many runs, 1 to 40.
 
 Below, a figure for each important metric: its best value among the matching runs, which run
@@ -199,7 +203,7 @@ the account again).
 | Setting | Choices |
 |---|---|
 | Mode | System (follows your device), Light, Dark |
-| Colors | Neutral, Slate, Stone, Ocean, Forest, Rose, Violet: of the interface; lines keep theirs |
+| Colors | Teal (the default), Neutral, Slate, Stone, Ocean, Forest, Rose, Violet: of the interface; lines keep theirs |
 | Height | Small, Medium, Large: of every chart |
 | Per row | Auto, 1 to 4 charts on a wide screen; fewer where they wouldn't fit |
 | Lines | Straight, or Curved through every point (unlike smoothing, values stay as logged) |
@@ -208,8 +212,11 @@ the account again).
 
 ## Administration
 
-For the server's administrator: **Settings**, **Administration**. With
-`LOSSCAPE_PROJECTS=approval`, it lists the projects people asked for, oldest first, with who
+For the server's administrator: **Settings**, **Administration**.
+
+### Project requests
+
+With `LOSSCAPE_PROJECTS=approval`, the projects people asked for, oldest first, with who
 asked, when, and their note. The sidebar shows how many are waiting.
 
 - **Accept** creates the project, owned by who asked for it.
@@ -217,3 +224,22 @@ asked, when, and their note. The sidebar shows how many are waiting.
   until they dismiss it.
 
 Without approval, anyone signed in creates projects, and the page says so.
+
+### Users
+
+Every account on the server, newest first: its name, username and email, when it joined, when it
+was last seen (its latest sign-in, or use of an API key), how many projects it's in (and which it
+owns), and how many runs it started. Badges mark the administrator, you, accounts that sign in
+with an external provider, and accounts that can't sign in. Type in the box to find one by name
+or email.
+
+The bin deletes an account, for good, once you type its username to confirm:
+
+- **Gone at once:** its sessions (it's signed out everywhere), its API keys (jobs using them stop
+  uploading, and keep their data locally), its linked external sign-ins, memberships,
+  notifications and settings.
+- **Kept:** its runs and their checkpoints, in their projects, with no one as their creator.
+- **Projects it owns become yours**: the dialog names them first. Transfer them to someone else
+  afterwards from each project's settings.
+
+Your own account can't be deleted there.

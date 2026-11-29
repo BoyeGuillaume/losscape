@@ -65,26 +65,64 @@ pub struct ProjectSummary {
     role: String,
     runs: i64,
     last_activity_ms: Option<i64>,
+    /// Running now (crashed ones aside).
+    running: i64,
+    /// Runs started each day, over the days asked for: `[days ago, runs, failed or crashed]`,
+    /// days without runs left out (in the caller's time zone).
+    activity: SqlJson<Value>,
+}
+
+/// Most days of activity asked for: a year.
+const MAX_ACTIVITY_DAYS: i32 = 366;
+
+#[derive(Deserialize)]
+pub struct ProjectsParams {
+    /// Days of activity per project (none by default: the sidebar doesn't draw it).
+    #[serde(default)]
+    days: i32,
+    /// The caller's offset from UTC, in minutes (UTC+2: 120), for where days start.
+    #[serde(default)]
+    tz: i32,
 }
 
 /// Projects the caller is a member of (admins see all).
 pub async fn projects(
     State(state): State<AppState>,
     user: AuthUser,
+    Query(params): Query<ProjectsParams>,
 ) -> Result<Json<Vec<ProjectSummary>>, UiError> {
+    let days = params.days.clamp(0, MAX_ACTIVITY_DAYS);
+    let tz = params.tz.clamp(-14 * 60, 14 * 60);
     let sql = format!(
-        "SELECT p.name, COALESCE(m.role, 'owner') AS role, count(r.id) AS runs, {} AS last_activity_ms
+        "SELECT p.name, COALESCE(m.role, 'owner') AS role,
+                (SELECT count(*) FROM runs r
+                 WHERE r.project_id = p.id AND r.archived_at IS NULL) AS runs,
+                (SELECT {last} FROM runs r
+                 WHERE r.project_id = p.id AND r.archived_at IS NULL) AS last_activity_ms,
+                (SELECT count(*) FROM runs r
+                 WHERE r.project_id = p.id AND r.archived_at IS NULL AND r.state = 'running'
+                   AND r.heartbeat_at >= now() - interval '2 minutes') AS running,
+                COALESCE((SELECT jsonb_agg(jsonb_build_array(d.ago, d.runs, d.failed)) FROM (
+                    SELECT (now() + make_interval(mins => $4))::date
+                               - (r.created_at + make_interval(mins => $4))::date AS ago,
+                           count(*) AS runs,
+                           count(*) FILTER (WHERE {STATE_SQL} IN ('failed', 'crashed')) AS failed
+                    FROM runs r
+                    WHERE r.project_id = p.id AND $3 > 0
+                      AND r.created_at > now() - make_interval(days => $3 + 1)
+                    GROUP BY 1) d WHERE d.ago < $3), '[]') AS activity
          FROM projects p
          LEFT JOIN project_members m ON m.project_id = p.id AND m.user_id = $1
-         LEFT JOIN runs r ON r.project_id = p.id AND r.archived_at IS NULL
          WHERE m.user_id IS NOT NULL OR $2
-         GROUP BY p.id, m.role ORDER BY last_activity_ms DESC NULLS LAST, p.name",
-        ms("max(r.heartbeat_at)")
+         ORDER BY last_activity_ms DESC NULLS LAST, p.name",
+        last = ms("max(r.heartbeat_at)")
     );
     Ok(Json(
         sqlx::query_as(&sql)
             .bind(user.id)
             .bind(user.is_admin)
+            .bind(days)
+            .bind(tz)
             .fetch_all(state.pg())
             .await?,
     ))

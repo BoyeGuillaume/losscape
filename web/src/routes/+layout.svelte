@@ -4,6 +4,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { ModeWatcher, setMode } from 'mode-watcher';
 	import { untrack } from 'svelte';
+	import { onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
@@ -29,6 +30,24 @@
 
 	let { children }: LayoutProps = $props();
 	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+	// From one page to another, a short cross-fade (where the browser can, and nobody asked for
+	// less motion). Not when only the page's state changes (a filter, a sort): that's in place.
+	onNavigate((navigation) => {
+		if (
+			!document.startViewTransition ||
+			matchMedia('(prefers-reduced-motion: reduce)').matches ||
+			navigation.from?.url.pathname === navigation.to?.url.pathname
+		) {
+			return;
+		}
+		return new Promise((started) => {
+			document.startViewTransition(async () => {
+				started();
+				await navigation.complete;
+			});
+		});
+	});
 
 	/** The docs: readable signed in or not, outside the app's frame. */
 	const docs = $derived(page.route.id?.startsWith('/docs') ?? false);

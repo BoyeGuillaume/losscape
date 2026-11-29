@@ -6,6 +6,8 @@
 	import { apiJson } from '#lib/api/client.js';
 	import type { ProjectSummary } from '#lib/api/types.js';
 	import EmptyCard from '#lib/components/app/EmptyCard.svelte';
+	import PageHeader from '#lib/components/app/PageHeader.svelte';
+	import RunCalendar from '#lib/components/app/RunCalendar.svelte';
 	import ErrorCard from '#lib/components/app/ErrorCard.svelte';
 	import SdkQuickstart from '#lib/components/app/SdkQuickstart.svelte';
 	import NewProjectDialog from '#lib/components/app/NewProjectDialog.svelte';
@@ -16,8 +18,13 @@
 	import { poll } from '#lib/poll.svelte.js';
 	import { onProjectsChanged } from '#lib/projects.svelte.js';
 
+	/** Six months of each project's activity. */
+	const CALENDAR_DAYS = 182;
 	const projects = poll(
-		() => apiJson<ProjectSummary[]>('/projects'),
+		() =>
+			apiJson<ProjectSummary[]>(
+				`/projects?days=${CALENDAR_DAYS}&tz=${-new Date().getTimezoneOffset()}`
+			),
 		() => 10_000
 	);
 	onProjectsChanged(projects.refresh);
@@ -26,13 +33,28 @@
 </script>
 
 <div class="mx-auto max-w-6xl">
-	<div class="mb-6 flex flex-wrap items-end justify-between gap-2">
-		<div>
-			<h1 class="text-2xl font-semibold tracking-tight">Projects</h1>
-			<p class="text-sm text-muted-foreground">Projects you are a member of.</p>
+	<PageHeader title="Projects" description="The projects you're a member of, most active first.">
+		{#snippet actions()}
+			<Button onclick={() => (creating = true)}><Plus /> New project</Button>
+		{/snippet}
+	</PageHeader>
+
+	{#if projects.data?.length}
+		<!-- How to read the calendars. -->
+		<div
+			class="-mt-3 mb-4 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs text-muted-foreground"
+			aria-hidden="true"
+		>
+			<span class="flex items-center gap-1 whitespace-nowrap">
+				<span class="mr-1 hidden sm:inline">Runs started per day:</span>
+				fewer
+				{#each ['bg-muted', 'bg-(--heat-1)', 'bg-(--heat-2)', 'bg-(--heat-3)', 'bg-(--heat-4)'] as shade (shade)}
+					<span class="size-2.5 rounded-[2px] {shade}"></span>
+				{/each}
+				more
+			</span>
 		</div>
-		<Button onclick={() => (creating = true)}><Plus /> New project</Button>
-	</div>
+	{/if}
 
 	{#if projects.error}
 		<ErrorCard error={projects.error} what="project list" retry={projects.refresh} />
@@ -56,20 +78,43 @@
 					href={resolve('/p/[project]/(tabs)/runs', { project: project.name })}
 					class="group rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 				>
-					<Card.Root class="h-full transition-colors group-hover:bg-muted/50">
-						<Card.Header>
+					<Card.Root
+						class="h-full gap-4 transition-[background-color,box-shadow,translate] group-hover:-translate-y-0.5 group-hover:shadow-md motion-reduce:group-hover:translate-y-0"
+					>
+						<Card.Header class="gap-1">
 							<div class="flex items-center gap-2">
-								<FolderKanban class="size-4 text-muted-foreground" />
+								<FolderKanban class="size-4 shrink-0 text-primary" />
 								<Card.Title class="truncate">{project.name}</Card.Title>
+								{#if project.running}
+									<span
+										class="ml-auto flex shrink-0 items-center gap-1.5 text-xs font-medium text-state-running"
+									>
+										<span class="relative grid size-2 place-items-center">
+											<span
+												class="absolute size-2 animate-ping rounded-full bg-current opacity-60 motion-reduce:hidden"
+											></span>
+											<span class="size-2 rounded-full bg-current"></span>
+										</span>
+										{project.running} running
+									</span>
+								{/if}
 							</div>
-							<Card.Description>
-								<span class="capitalize">{project.role}</span> ·
-								{project.runs}
-								{project.runs === 1 ? 'run' : 'runs'} · active {timeAgo(
-									project.last_activity_ms
-								)}
-							</Card.Description>
 						</Card.Header>
+						<Card.Content class="grid gap-3">
+							<RunCalendar
+								activity={project.activity}
+								days={CALENDAR_DAYS}
+								project={project.name}
+							/>
+							<p class="text-xs text-muted-foreground">
+								<span class="capitalize">{project.role}</span> ·
+								<span class="tabular-nums">{project.runs}</span>
+								{project.runs === 1 ? 'run' : 'runs'}
+								{#if project.last_activity_ms}· active {timeAgo(
+										project.last_activity_ms
+									)}{/if}
+							</p>
+						</Card.Content>
 					</Card.Root>
 				</a>
 			{/each}

@@ -47,9 +47,8 @@
 		<!-- Its link: resolved, plus a section of the page. -->
 		<!-- eslint-disable svelte/no-navigation-without-resolve -->
 		<Card.Description>
-			Which of this project's runs you hear about, in the bell at the top of the page. Your
-			own setting: everyone chooses for themselves. Mute one run from its page; where
-			notifications reach you (this computer, email, a webhook) is in your <a
+			Which of this project's runs you hear about: your choice only. Where (email, a
+			webhook...) is in your <a
 				class="font-medium text-foreground underline underline-offset-4"
 				href={`${resolve('/settings')}#notifications`}>account settings</a
 			>.

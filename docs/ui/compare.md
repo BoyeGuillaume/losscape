@@ -39,8 +39,8 @@ another run makes it the reference instead.
 
 ## Metrics
 
-A table of one row per metric, one column per run, the reference first. It shows the metrics
-marked important; if none is, the six numeric metrics most of the runs have. Hidden metrics are
+A table of one row per run, the reference first, and one column per metric. It shows the
+metrics marked important; if none is, the six numeric metrics most of the runs have. Hidden metrics are
 left out. Mark metrics important on the Metrics tab to choose them (see
 [Charts and metrics](charts.md#the-metrics-tab)).
 
@@ -48,6 +48,10 @@ Each value is the run's summary, in the metric's unit. Below it, the difference 
 reference. For metrics where higher or lower is better, ★ marks the best value, and the
 difference is green when better than the reference, red when worse. Click a metric's name for
 its page.
+
+To reorder the columns, drag a metric's header onto another, or use the arrows that show beside
+its name on hover (‹ and ›, reachable with the keyboard). The order is part of the page's
+address: a shared link shows it too.
 
 ## Config
 

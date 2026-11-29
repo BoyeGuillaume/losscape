@@ -6,13 +6,15 @@
 	import { currentRegistry } from '#lib/metrics/store.svelte.js';
 	import { metricHref as metricHrefIn } from '#lib/metrics/href.js';
 	import { own } from '#lib/group.js';
+	import { ColumnDrag, neighbour } from '#lib/column-order.svelte.js';
 
 	let {
 		project,
 		runs,
 		metrics,
 		reference,
-		colors
+		colors,
+		onMove
 	}: {
 		project: string;
 		/** Compared runs, the reference first. */
@@ -20,7 +22,11 @@
 		metrics: string[];
 		reference: string | null;
 		colors: Map<string, string>;
+		/** Moves a metric's column next to another (`after` it, else before). */
+		onMove?: (key: string, target: string, after: boolean) => void;
 	} = $props();
+
+	const drag = new ColumnDrag((key, target, after) => onMove?.(key, target, after));
 
 	const registry = $derived(currentRegistry());
 	const value = (run: RunSummary, key: string) => {
@@ -68,20 +74,48 @@
 				<th class="sticky left-0 bg-muted px-3 py-2 text-left font-medium">Run</th>
 				{#each metrics as key (key)}
 					{@const meta = registry.describe(key)}
-					<th class="px-3 py-2 text-right font-medium whitespace-nowrap">
-						<!-- eslint-disable svelte/no-navigation-without-resolve -- metricHref resolves it -->
-						<a
-							class="hover:text-foreground hover:underline"
-							href={metricHref(key)}
-							title={key}>{meta.label ?? key}</a
-						>
-						<!-- eslint-enable svelte/no-navigation-without-resolve -->
-						{#if meta.direction}<span
-								title={meta.direction === 'max'
-									? 'Higher is better'
-									: 'Lower is better'}
-								>{meta.direction === 'max' ? '↑' : '↓'}</span
-							>{/if}
+					{@const left = neighbour(metrics, key, -1)}
+					{@const right = neighbour(metrics, key, 1)}
+					<!-- Dragging is for the pointer; the arrows beside the name, for the keyboard. -->
+					<th
+						class={[
+							'group px-3 py-2 text-right font-medium whitespace-nowrap',
+							onMove && 'cursor-grab active:cursor-grabbing',
+							onMove && drag.classes(key)
+						]}
+						{...onMove ? drag.handlers(key) : {}}
+					>
+						<span class="inline-flex items-center gap-1">
+							{#if onMove && left}
+								<button
+									class="rounded-sm px-0.5 opacity-0 group-hover:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100"
+									aria-label={`Move ${meta.label ?? key} left`}
+									title="Move left"
+									onclick={() => onMove(key, left, false)}>‹</button
+								>
+							{/if}
+							<!-- eslint-disable svelte/no-navigation-without-resolve -- metricHref resolves it -->
+							<a
+								class="hover:text-foreground hover:underline"
+								href={metricHref(key)}
+								title={key}>{meta.label ?? key}</a
+							>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
+							{#if meta.direction}<span
+									title={meta.direction === 'max'
+										? 'Higher is better'
+										: 'Lower is better'}
+									>{meta.direction === 'max' ? '↑' : '↓'}</span
+								>{/if}
+							{#if onMove && right}
+								<button
+									class="rounded-sm px-0.5 opacity-0 group-hover:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100"
+									aria-label={`Move ${meta.label ?? key} right`}
+									title="Move right"
+									onclick={() => onMove(key, right, true)}>›</button
+								>
+							{/if}
+						</span>
 					</th>
 				{/each}
 			</tr>

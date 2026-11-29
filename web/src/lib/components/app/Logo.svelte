@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { app } from '#lib/app.svelte.js';
+	import LogoMark from './LogoMark.svelte';
 	import { cn } from '#lib/utils.js';
 
 	let {
@@ -24,19 +25,7 @@
 			)}
 			aria-hidden="true"
 		>
-			<svg
-				viewBox="0 0 24 24"
-				class="size-4"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2.25"
-			>
-				<path
-					d="M3 17c3 0 4-10 7-10s4 7 7 7 2-3 4-3"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				/>
-			</svg>
+			<LogoMark class="size-[60%]" />
 		</span>
 	{/if}
 	{#if !compact}<span>{app.name}</span>{/if}
