@@ -15,7 +15,7 @@ use crate::auth::{self, AuthUser, Role, members};
 use crate::error::ApiError;
 use crate::state::AppState;
 
-/// Buckets per tile (see docs/REQUIREMENTS.md, Design 1).
+/// Buckets per tile (see docs/design/REQUIREMENTS.md, Design 1).
 pub const TILE_BUCKETS: u64 = 1024;
 const MAX_RANGES: usize = 512;
 /// A tile is at most 64 KB of response. The UI splits its requests to stay under this.
@@ -48,7 +48,7 @@ pub fn parse_run_id(id: &str) -> Result<Uuid, ApiError> {
 }
 
 /// Run state as shown to users: a running run without a heartbeat for 2 minutes (the SDK
-/// sends one every 30 s) is "crashed".
+/// sends one every 5 s) is "crashed".
 const STATE_SQL: &str =
     "CASE WHEN r.state = 'running' AND r.heartbeat_at < now() - interval '2 minutes'
                          THEN 'crashed' ELSE r.state END";

@@ -21,8 +21,8 @@ use crate::error::ApiError;
 use crate::read::UiError;
 use crate::state::AppState;
 use crate::{
-    auth, board, checkpoints, history, ingest, links, live, metric_defs, project_requests,
-    projects, read, runs, tags,
+    auth, board, channels, checkpoints, history, ingest, links, live, metric_defs, notifications,
+    project_requests, projects, read, runs, search, tags,
 };
 
 /// Between two parts of a request's body. Responses have no such limit: live streams never end.
@@ -42,6 +42,36 @@ pub fn router(state: AppState, max_body_bytes: usize, web_dir: Option<&Path>) ->
         .route("/ingest", post(ingest::ingest))
         // Web UI (JSON, binary tiles, SSE)
         .route("/projects", get(read::projects).post(projects::create))
+        .route("/search", get(search::search))
+        .route("/me/notifications", get(notifications::list))
+        .route("/me/notifications/read", post(notifications::mark_read))
+        .route(
+            "/me/notification-channels",
+            get(channels::get).put(channels::change),
+        )
+        .route(
+            "/me/notification-channels/email",
+            post(channels::add_email).delete(channels::remove_email),
+        )
+        .route(
+            "/me/notification-channels/email/confirm",
+            post(channels::confirm_email),
+        )
+        .route(
+            "/me/notification-channels/webhook/secret",
+            post(channels::new_secret),
+        )
+        .route("/me/notification-channels/test", post(channels::test))
+        .route(
+            "/projects/{project}/notifications",
+            get(notifications::project_level).put(notifications::set_project_level),
+        )
+        .route(
+            "/runs/{run}/mute",
+            get(notifications::run_muted)
+                .put(notifications::mute_run)
+                .delete(notifications::unmute_run),
+        )
         .route(
             "/projects/{project}",
             get(projects::project_info)

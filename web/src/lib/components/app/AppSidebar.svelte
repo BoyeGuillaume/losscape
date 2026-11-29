@@ -29,6 +29,7 @@
 	import { onProjectsChanged } from '#lib/projects.svelte.js';
 	import Logo from './Logo.svelte';
 	import NewProjectDialog from './NewProjectDialog.svelte';
+	import SidebarResizer from './SidebarResizer.svelte';
 	import UserAvatar from './UserAvatar.svelte';
 
 	const projects = poll(
@@ -229,7 +230,7 @@
 			</Sidebar.MenuItem>
 		</Sidebar.Menu>
 	</Sidebar.Footer>
-	<Sidebar.Rail />
+	<SidebarResizer />
 </Sidebar.Root>
 
 <NewProjectDialog bind:open={creating} />

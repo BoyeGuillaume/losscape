@@ -4,7 +4,7 @@
 #
 # Then open http://localhost:8080: the first account created becomes administrator.
 # Settings go in .env (see deploy/env.example), all of it optional for a try on this machine.
-# Before opening it to others, read docs/DEPLOYMENT.md: with HTTPS (deploy/compose.https.yaml),
+# Before opening it to others, read docs/server/security.md: with HTTPS (deploy/compose.https.yaml),
 # only port 443 is open, and nothing but Caddy is reachable from outside.
 name: losscape
 

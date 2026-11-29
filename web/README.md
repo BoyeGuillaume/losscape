@@ -6,7 +6,7 @@ Svelte 5 + SvelteKit 3, built as a static single-page app (`adapter-static`, fal
 - Components: [shadcn-svelte](https://shadcn-svelte.com) (`src/lib/components/ui`, generated,
   not hand-edited) with Tailwind 4.
 - Charts: [LayerChart](https://layerchart.com) on canvas (`src/lib/components/app/MetricChart.svelte`).
-- Metric data comes as tiles (`src/lib/charts/tiles.svelte.ts`, see docs/REQUIREMENTS.md
+- Metric data comes as tiles (`src/lib/charts/tiles.svelte.ts`, see docs/design/REQUIREMENTS.md
   Design 1); live points arrive over SSE (`src/lib/api/live.ts`).
 
 ```sh

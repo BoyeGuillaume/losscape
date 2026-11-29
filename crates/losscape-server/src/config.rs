@@ -1,5 +1,5 @@
 //! Server settings: from environment variables, and optionally a TOML file for whichever
-//! aren't set (`--config <file>` or `LOSSCAPE_CONFIG`). See docs/DEPLOYMENT.md.
+//! aren't set (`--config <file>` or `LOSSCAPE_CONFIG`). See docs/server/settings.md.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
@@ -31,6 +31,22 @@ pub struct Config {
     pub storage: Option<String>,
     /// Largest checkpoint accepted, all its files together.
     pub max_checkpoint_bytes: u64,
+    /// How notifications reach people besides the web interface: email, webhooks.
+    pub notify: NotifyConfig,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct NotifyConfig {
+    /// `smtps://user:password@host:465`, or `smtp://user:password@host:587?tls=required`;
+    /// none: no email.
+    pub smtp_url: Option<String>,
+    /// The sender of notification emails: `losscape <losscape@example.com>`.
+    pub email_from: Option<String>,
+    /// Users may have notifications posted to a URL of theirs.
+    pub webhooks: bool,
+    /// Webhooks only go to public addresses, and to these networks (a chat server on the
+    /// private network, say): not to the server's own network by default.
+    pub webhook_allow: Vec<IpNet>,
 }
 
 /// What this deployment calls itself, and how it looks.
@@ -497,6 +513,43 @@ impl Config {
             max_checkpoint_bytes: s
                 .parse::<u64>("LOSSCAPE_MAX_CHECKPOINT_GB", "100")?
                 .saturating_mul(1 << 30),
+            notify: NotifyConfig::load(s)?,
+        })
+    }
+}
+
+impl NotifyConfig {
+    fn load(s: &Settings) -> Result<Self, ConfigError> {
+        let smtp_url = s.get("LOSSCAPE_SMTP_URL").filter(|v| !v.is_empty());
+        let email_from = s.get("LOSSCAPE_EMAIL_FROM").filter(|v| !v.is_empty());
+        if smtp_url.is_some() && email_from.is_none() {
+            return Err(invalid(
+                "LOSSCAPE_EMAIL_FROM",
+                "set it with LOSSCAPE_SMTP_URL".into(),
+            ));
+        }
+        let webhooks = match s.optional("LOSSCAPE_WEBHOOKS", "on").as_str() {
+            "on" => true,
+            "off" => false,
+            other => {
+                return Err(invalid(
+                    "LOSSCAPE_WEBHOOKS",
+                    format!("{other:?}: use on or off"),
+                ));
+            }
+        };
+        let webhook_allow = s
+            .optional("LOSSCAPE_WEBHOOK_ALLOW", "")
+            .split(',')
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(|n| n.parse().map_err(|e| invalid("LOSSCAPE_WEBHOOK_ALLOW", e)))
+            .collect::<Result<Vec<IpNet>, _>>()?;
+        Ok(Self {
+            smtp_url,
+            email_from,
+            webhooks,
+            webhook_allow,
         })
     }
 }
@@ -597,6 +650,10 @@ const TOML_KEYS: &[(&str, &str)] = &[
     ("max_body_mb", "LOSSCAPE_MAX_BODY_MB"),
     ("storage", "LOSSCAPE_STORAGE"),
     ("max_checkpoint_gb", "LOSSCAPE_MAX_CHECKPOINT_GB"),
+    ("notifications.smtp_url", "LOSSCAPE_SMTP_URL"),
+    ("notifications.email_from", "LOSSCAPE_EMAIL_FROM"),
+    ("notifications.webhooks", "LOSSCAPE_WEBHOOKS"),
+    ("notifications.webhook_allow", "LOSSCAPE_WEBHOOK_ALLOW"),
     ("database.url", "DATABASE_URL"),
     ("clickhouse.url", "CLICKHOUSE_URL"),
     ("clickhouse.user", "CLICKHOUSE_USER"),
@@ -730,6 +787,34 @@ mod tests {
             let rest: Vec<_> = REQUIRED.iter().copied().filter(|p| p != missing).collect();
             let error = Config::from_settings(&settings(&rest)).err().unwrap();
             assert!(error.to_string().contains(missing.0), "{error}");
+        }
+    }
+
+    #[test]
+    fn notification_delivery_settings() {
+        let with = |extra: &[(&str, &str)]| {
+            let mut pairs = REQUIRED.to_vec();
+            pairs.extend_from_slice(extra);
+            Config::from_settings(&settings(&pairs))
+        };
+        let config = with(&[]).unwrap();
+        assert!(config.notify.webhooks, "on by default, to public addresses");
+        assert!(config.notify.smtp_url.is_none());
+        let config = with(&[
+            ("LOSSCAPE_SMTP_URL", "smtps://u:p@smtp.example.com"),
+            ("LOSSCAPE_EMAIL_FROM", "losscape <l@example.com>"),
+            ("LOSSCAPE_WEBHOOKS", "off"),
+            ("LOSSCAPE_WEBHOOK_ALLOW", "10.0.0.0/8, fd00::/8"),
+        ])
+        .unwrap();
+        assert!(!config.notify.webhooks);
+        assert_eq!(config.notify.webhook_allow.len(), 2);
+        for bad in [
+            &[("LOSSCAPE_SMTP_URL", "smtp://h")][..],
+            &[("LOSSCAPE_WEBHOOKS", "maybe")],
+            &[("LOSSCAPE_WEBHOOK_ALLOW", "not-a-network")],
+        ] {
+            assert!(with(bad).is_err(), "{bad:?}");
         }
     }
 

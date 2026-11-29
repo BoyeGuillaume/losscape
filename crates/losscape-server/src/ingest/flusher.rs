@@ -457,6 +457,7 @@ async fn store_updates(
         let (next_seq, pending) = windows[run_id].to_db();
         sqlx::query(
             "UPDATE runs SET next_seq = $2, pending_seqs = $3, heartbeat_at = now(),
+                             crash_notified_at = NULL,
                  summary = summary || COALESCE($4, '{}'::jsonb),
                  config = config || COALESCE($5, '{}'::jsonb),
                  last_step = GREATEST(last_step, $6),

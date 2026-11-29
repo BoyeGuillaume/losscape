@@ -472,14 +472,21 @@ run.log_checkpoint("ckpt/")  # at the step last logged; uploads in the backgroun
 	</div>
 {:else if !checkpoints.length}
 	{#if app.info && !app.info.checkpoints}
+		<!-- Its link: a docs page, resolved, and a section of it. -->
+		<!-- eslint-disable svelte/no-navigation-without-resolve -->
 		<EmptyCard icon={HardDrive} title="This server keeps no checkpoints">
 			{#snippet description()}
 				Its administrator turns them on by giving it storage: a folder or an S3 bucket, in
-				<code class="font-mono text-xs">LOSSCAPE_STORAGE</code> (see docs/DEPLOYMENT.md).
-				Until then, checkpoints logged by runs stay on the machine that ran them, and
+				<code class="font-mono text-xs">LOSSCAPE_STORAGE</code> (see
+				<a
+					class="font-medium text-primary hover:underline"
+					href={`${resolve('/docs/[...slug]', { slug: 'server/settings' })}#checkpoints`}
+					>Server settings</a
+				>). Until then, checkpoints logged by runs stay on the machine that ran them, and
 				<code class="font-mono text-xs">losscape sync</code> uploads them later.
 			{/snippet}
 		</EmptyCard>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 	{:else}
 		<EmptyCard icon={FileArchive} title={running ? 'No checkpoints yet' : 'No checkpoints'}>
 			{#snippet description()}

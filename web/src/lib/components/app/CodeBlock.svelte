@@ -4,7 +4,7 @@
 	import FileCode from '@lucide/svelte/icons/file-code';
 	import SquareTerminal from '@lucide/svelte/icons/square-terminal';
 
-	import { markMatches, tokenize, type Lang, type Token } from '#lib/highlight.js';
+	import { LANG_NAMES, markMatches, tokenize, type Lang, type Token } from '#lib/highlight.js';
 
 	let {
 		code,
@@ -51,9 +51,7 @@
 		{#if lang === 'shellscript'}<SquareTerminal class="size-3.5" />{:else}<FileCode
 				class="size-3.5"
 			/>{/if}
-		<span class="truncate"
-			>{title ?? { python: 'Python', shellscript: 'Terminal', yaml: 'YAML' }[lang]}</span
-		>
+		<span class="truncate">{title ?? LANG_NAMES[lang]}</span>
 		<button
 			class="-mr-1 ml-auto rounded-md p-1 hover:bg-background hover:text-foreground"
 			onclick={copy}

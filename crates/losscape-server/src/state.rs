@@ -92,6 +92,8 @@ struct Inner {
     max_checkpoint_bytes: u64,
     /// Wakes the checkpoint cleaner (files of deleted checkpoints to delete).
     clean: tokio::sync::Notify,
+    /// Email and webhooks, for notifications.
+    delivery: crate::delivery::Delivery,
 }
 
 impl AppState {
@@ -127,6 +129,11 @@ impl AppState {
             .clone()
             .with_option("max_memory_usage", CLICKHOUSE_READ_MEMORY)
             .with_option("max_execution_time", CLICKHOUSE_READ_SECONDS);
+        let delivery = crate::delivery::Delivery::new(
+            &config.notify,
+            config.auth.public_url.clone(),
+            config.branding.app_name.clone(),
+        )?;
         let live = Arc::new(LiveHub::default());
         let (ingest, flusher) =
             spawn_flusher(pg.clone(), ch.clone(), live.clone(), config.ingest.clone());
@@ -146,6 +153,7 @@ impl AppState {
             storage,
             max_checkpoint_bytes: config.max_checkpoint_bytes,
             clean: tokio::sync::Notify::new(),
+            delivery,
         }));
         Ok((state, flusher))
     }
@@ -181,6 +189,10 @@ impl AppState {
 
     pub fn storage(&self) -> Option<&Storage> {
         self.0.storage.as_ref()
+    }
+
+    pub fn delivery(&self) -> &crate::delivery::Delivery {
+        &self.0.delivery
     }
 
     pub fn max_checkpoint_bytes(&self) -> u64 {

@@ -5,7 +5,31 @@
 
 import type { HighlighterCore } from 'shiki/core';
 
-export type Lang = 'python' | 'shellscript' | 'yaml';
+export type Lang =
+	'python' | 'shellscript' | 'yaml' | 'toml' | 'json' | 'ini' | 'xml' | 'nginx' | 'rust' | 'text';
+
+/** What each language is called, in a code block's header. */
+export const LANG_NAMES: Record<Lang, string> = {
+	python: 'Python',
+	shellscript: 'Terminal',
+	yaml: 'YAML',
+	toml: 'TOML',
+	json: 'JSON',
+	ini: 'INI',
+	xml: 'XML',
+	nginx: 'nginx',
+	rust: 'Rust',
+	text: 'Text'
+};
+
+/** The language of a Markdown code block (`sh`, `bash`, `py`...); `text` if not one of these. */
+export function langOf(name: string): Lang {
+	const n = name.trim().toLowerCase();
+	if (['sh', 'bash', 'shell', 'zsh', 'console', 'shellscript'].includes(n)) return 'shellscript';
+	if (n === 'py') return 'python';
+	if (n === 'yml') return 'yaml';
+	return n in LANG_NAMES ? (n as Lang) : 'text';
+}
 /** One piece of a line, with its color in the light and dark theme. */
 export type Token = { content: string; light?: string; dark?: string };
 
@@ -22,7 +46,13 @@ function load(): Promise<HighlighterCore> {
 			langs: [
 				import('shiki/langs/python.mjs'),
 				import('shiki/langs/shellscript.mjs'),
-				import('shiki/langs/yaml.mjs')
+				import('shiki/langs/yaml.mjs'),
+				import('shiki/langs/toml.mjs'),
+				import('shiki/langs/json.mjs'),
+				import('shiki/langs/ini.mjs'),
+				import('shiki/langs/xml.mjs'),
+				import('shiki/langs/nginx.mjs'),
+				import('shiki/langs/rust.mjs')
 			],
 			engine: createJavaScriptRegexEngine()
 		});
@@ -32,6 +62,7 @@ function load(): Promise<HighlighterCore> {
 
 /** Lines of tokens; null if highlighting isn't available (the code shows plain). */
 export async function tokenize(code: string, lang: Lang): Promise<Token[][] | null> {
+	if (lang === 'text') return null;
 	try {
 		const shiki = await load();
 		const { tokens } = shiki.codeToTokens(code, {

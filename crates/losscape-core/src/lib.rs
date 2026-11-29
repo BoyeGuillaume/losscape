@@ -10,7 +10,7 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const PROTOCOL_HEADER: &str = "x-losscape-protocol";
 
 /// Checkpoint files are uploaded in parts of this many bytes, before compression; the last
-/// part of a file is shorter (docs/ARTIFACTS.md).
+/// part of a file is shorter (docs/design/ARTIFACTS.md).
 pub const CHECKPOINT_PART_SIZE: u64 = 16 * 1024 * 1024;
 
 /// Header carrying the BLAKE3 hash of a checkpoint part as sent, or of a file as downloaded

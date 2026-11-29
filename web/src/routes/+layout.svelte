@@ -1,5 +1,6 @@
 <script lang="ts">
 	import './layout.css';
+	import Search from '@lucide/svelte/icons/search';
 	import favicon from '#lib/assets/favicon.svg';
 	import { ModeWatcher, setMode } from 'mode-watcher';
 	import { untrack } from 'svelte';
@@ -12,7 +13,9 @@
 	import { auth, loadMe } from '#lib/auth.svelte.js';
 	import AuthScreen from '#lib/components/app/AuthScreen.svelte';
 	import AppSidebar from '#lib/components/app/AppSidebar.svelte';
+	import CommandPalette from '#lib/components/app/CommandPalette.svelte';
 	import ConnectionBanner from '#lib/components/app/ConnectionBanner.svelte';
+	import NotificationBell from '#lib/components/app/NotificationBell.svelte';
 	import ErrorCard from '#lib/components/app/ErrorCard.svelte';
 	import * as Breadcrumb from '#lib/components/ui/breadcrumb/index.js';
 	import { Separator } from '#lib/components/ui/separator/index.js';
@@ -21,10 +24,18 @@
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import { onRestored } from '#lib/connection.svelte.js';
 	import { nav } from '#lib/nav.svelte.js';
+	import { palette } from '#lib/palette.svelte.js';
+	import { sidebarWidth } from '#lib/sidebar-width.svelte.js';
 
 	let { children }: LayoutProps = $props();
+	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+	/** The docs: readable signed in or not, outside the app's frame. */
+	const docs = $derived(page.route.id?.startsWith('/docs') ?? false);
 
 	$effect(() => {
+		// The public docs site has no server to ask.
+		if (__DOCS_SITE__) return;
 		void loadMe();
 		void loadApp();
 		// It may have been upgraded, or have been the reason these failed.
@@ -95,8 +106,9 @@
 </script>
 
 <svelte:head>
-	<!-- Only once known, so a custom icon doesn't follow a flash of the built-in one. -->
-	{#if app.name}
+	<!-- Only once known, so a custom icon doesn't follow a flash of the built-in one. Docs
+	     pages name themselves. -->
+	{#if app.name && !docs}
 		<link rel="icon" href={app.info?.favicon ?? favicon} />
 		<title>{crumbs[crumbs.length - 1].label} · {app.name}</title>
 	{/if}
@@ -106,7 +118,12 @@
 <Toaster position="bottom-right" closeButton />
 <ConnectionBanner />
 <Tooltip.Provider>
-	{#if auth.user === undefined}
+	{#if docs || auth.user}
+		<CommandPalette />
+	{/if}
+	{#if docs}
+		{@render children()}
+	{:else if auth.user === undefined}
 		<div class="grid min-h-svh place-items-center p-4" aria-busy={!auth.error}>
 			{#if auth.error}
 				<div class="w-full max-w-lg">
@@ -115,7 +132,11 @@
 			{/if}
 		</div>
 	{:else if auth.user}
-		<Sidebar.Provider>
+		<!-- Its width, as dragged; no animation while dragging, so it follows the pointer. -->
+		<Sidebar.Provider
+			style="--sidebar-width: {sidebarWidth.px}px"
+			class={sidebarWidth.resizing ? '[&_*]:transition-none!' : ''}
+		>
 			<AppSidebar />
 			<Sidebar.Inset class="min-w-0">
 				<header
@@ -144,6 +165,20 @@
 							{/each}
 						</Breadcrumb.List>
 					</Breadcrumb.Root>
+					<div class="ml-auto"></div>
+					<NotificationBell />
+					<button
+						class="flex h-8 shrink-0 items-center gap-2 rounded-md border bg-muted/40 px-2.5 text-sm text-muted-foreground hover:bg-muted sm:w-56"
+						onclick={() => (palette.open = true)}
+						aria-label="Search"
+					>
+						<Search class="size-4" />
+						<span class="hidden flex-1 text-left sm:inline">Search</span>
+						<kbd
+							class="hidden rounded border bg-background px-1.5 font-mono text-[10px] sm:inline"
+							>{mac ? '⌘' : 'Ctrl'} K</kbd
+						>
+					</button>
 				</header>
 				<div class="flex-1 p-4 md:p-6">
 					{@render children()}

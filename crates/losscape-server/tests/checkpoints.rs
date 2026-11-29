@@ -1,4 +1,4 @@
-//! Checkpoints end to end (docs/ARTIFACTS.md), against real Postgres and a storage folder.
+//! Checkpoints end to end (docs/design/ARTIFACTS.md), against real Postgres and a storage folder.
 //! Skipped when DATABASE_URL / CLICKHOUSE_URL are unset.
 
 use axum::body::Body;
@@ -1194,4 +1194,134 @@ async fn stored_steps(server: &TestServer, run_id: uuid::Uuid) -> Vec<i64> {
         .fetch_all(server.state.pg())
         .await
         .unwrap()
+}
+
+/// Files (and folders) left in a local storage folder; None with S3 storage.
+fn on_disk(server: &TestServer) -> Option<(Vec<String>, usize)> {
+    if std::env::var("LOSSCAPE_TEST_STORAGE").is_ok_and(|s| !s.is_empty()) {
+        return None;
+    }
+    fn walk(
+        dir: &std::path::Path,
+        root: &std::path::Path,
+        files: &mut Vec<String>,
+        dirs: &mut usize,
+    ) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                *dirs += 1;
+                walk(&path, root, files, dirs);
+            } else {
+                files.push(path.strip_prefix(root).unwrap().display().to_string());
+            }
+        }
+    }
+    let (mut files, mut dirs) = (Vec::new(), 0);
+    walk(
+        &server.storage_dir,
+        &server.storage_dir,
+        &mut files,
+        &mut dirs,
+    );
+    Some((files, dirs))
+}
+
+#[tokio::test]
+async fn purged_runs_and_deleted_projects_leave_no_files() {
+    let server = server!();
+    let admin = Client {
+        server: &server,
+        key: server.api_key.clone(),
+    };
+    let kept = new_run(&server).await;
+    let gone = new_run(&server).await;
+    commit_checkpoint(&admin, &kept, 1, &[("w.bin", b"kept", false)]).await;
+    commit_checkpoint(&admin, &gone, 1, &[("w.bin", b"gone 1", false)]).await;
+    commit_checkpoint(&admin, &gone, 2, &[("a/b.bin", b"gone 2", false)]).await;
+    assert_eq!(stored_files(&server).await, 3);
+    let prefixes: Vec<String> =
+        sqlx::query_scalar("SELECT storage_prefix FROM checkpoints WHERE run_id = $1::uuid")
+            .bind(&gone)
+            .fetch_all(server.state.pg())
+            .await
+            .unwrap();
+
+    // Archived: kept until the project's archive period has passed, files included.
+    let (status, _) = admin
+        .json(
+            "POST",
+            "/api/v1/projects/test/runs/archive",
+            Some(json!({ "runs": [gone] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        losscape_server::purge::purge_archived(&server.state)
+            .await
+            .unwrap(),
+        0
+    );
+    checkpoints::collect_garbage(&server.state).await.unwrap();
+    assert_eq!(stored_files(&server).await, 3);
+
+    // Then purged, as the hourly task does: its checkpoints' files go.
+    sqlx::query("UPDATE runs SET archived_at = now() - interval '10 years' WHERE id = $1::uuid")
+        .bind(&gone)
+        .execute(server.state.pg())
+        .await
+        .unwrap();
+    assert_eq!(
+        losscape_server::purge::purge_archived(&server.state)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        checkpoints::collect_garbage(&server.state).await.unwrap(),
+        2
+    );
+    assert_eq!(stored_files(&server).await, 1);
+    if let Some((files, _)) = on_disk(&server) {
+        assert_eq!(files.len(), 1, "{files:?}");
+        for prefix in &prefixes {
+            assert!(
+                !files.iter().any(|f| f.starts_with(prefix.as_str())),
+                "{files:?}"
+            );
+        }
+    }
+
+    // The project deleted (by its owner, signed in): everything of it goes.
+    let user: i64 = sqlx::query_scalar("SELECT user_id FROM api_keys LIMIT 1")
+        .fetch_one(server.state.pg())
+        .await
+        .unwrap();
+    let cookie = losscape_server::auth::start_session(&server.state, user, &Default::default())
+        .await
+        .unwrap();
+    let req = Request::delete("/api/v1/projects/test")
+        .header(
+            header::COOKIE,
+            format!("{}={}", cookie.name(), cookie.value()),
+        )
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = server.call(req).await;
+    assert_eq!(
+        status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    assert_eq!(
+        checkpoints::collect_garbage(&server.state).await.unwrap(),
+        1
+    );
+    assert_eq!(stored_files(&server).await, 0);
+    if let Some((files, dirs)) = on_disk(&server) {
+        assert!(files.is_empty(), "{files:?}");
+        assert_eq!(dirs, 0, "no empty folders left behind");
+    }
+    server.stop().await;
 }

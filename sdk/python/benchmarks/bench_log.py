@@ -2,7 +2,7 @@
 
     uv run python benchmarks/bench_log.py
 
-Target (docs/REQUIREMENTS.md): p99 < 10 µs with up to 20 scalars, no network on the call.
+Target (docs/design/REQUIREMENTS.md): p99 < 10 µs with up to 20 scalars, no network on the call.
 Runs in offline mode so only the SDK is measured; the background thread still batches and
 writes the local log while this runs.
 """

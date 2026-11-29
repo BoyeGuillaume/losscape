@@ -2,7 +2,7 @@ name: Publish image
 
 # Push a tag `server-v<version>` to publish the server image on Docker Hub, for Intel and ARM
 # Linux. Each is built on its own processor: compiling under emulation takes hours. Run by
-# hand, it builds and checks the images but publishes nothing. Setup: docs/DEPLOYMENT.md.
+# hand, it builds and checks the images but publishes nothing. Setup: docs/reference/releasing.md.
 on:
   push:
     tags: ["server-v*"]

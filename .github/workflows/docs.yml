@@ -1,0 +1,57 @@
+# The docs as a public site, on GitHub Pages: the web app built as docs only
+# (LOSSCAPE_DOCS_SITE=1), from docs/. Every server also shows them, at /docs.
+#
+# Once, in the repository's Settings → Pages: Source "GitHub Actions".
+name: docs
+
+on:
+  push:
+    branches: [master]
+    paths: ["docs/**", "web/**", ".github/workflows/docs.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      # Links and anchors between pages are checked here too.
+      - run: npx vitest run src/lib/docs
+      - run: npm run build
+        env:
+          LOSSCAPE_DOCS_SITE: "1"
+          LOSSCAPE_DOCS_BASE: /${{ github.event.repository.name }}
+      # The site's own address answers 200, not Pages' 404 with the app.
+      - run: cp build-docs/404.html build-docs/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web/build-docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

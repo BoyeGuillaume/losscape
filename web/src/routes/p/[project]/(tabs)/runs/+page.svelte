@@ -159,6 +159,15 @@
 		if (!on) pinned = pinned.filter((p) => p !== id);
 	}
 
+	/** Puts column `id` next to `target`: after it, or before. */
+	function moveColumn(id: string, target: string, after: boolean) {
+		const rest = columns.filter((c) => c !== id);
+		const at = rest.indexOf(target);
+		if (at < 0) return;
+		rest.splice(after ? at + 1 : at, 0, id);
+		chosenColumns = rest;
+	}
+
 	function setPinned(id: string, pin: boolean) {
 		const others = pinned.filter((p) => p !== id);
 		pinned = pin ? [...others, id] : others;
@@ -460,6 +469,7 @@
 			onToggleGroup={toggleGroup}
 			onPin={setPinned}
 			onHide={(id) => setColumn(id, false)}
+			onMove={moveColumn}
 		/>
 		{#if sorted.length === 0}
 			<p class="mt-2 text-sm text-muted-foreground">

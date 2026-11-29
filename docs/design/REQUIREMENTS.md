@@ -204,7 +204,7 @@ Per project, editors; stored in Postgres and applied by the UI when reading: log
 
 ## 6. Artifacts
 
-- **P0 (server done; SDK and UI next, see docs/ARTIFACTS.md)** Checkpoints: a run uploads a folder at a step (`run.log_checkpoint`), file by file in checked parts, compressed when it helps, in the background and resumable; stored in a folder or S3-compatible storage (`object_store`), always through the server; deleted by hand; resumed from with `run.latest_checkpoint()`.
+- **P0 (server done; SDK and UI next, see docs/design/ARTIFACTS.md)** Checkpoints: a run uploads a folder at a step (`run.log_checkpoint`), file by file in checked parts, compressed when it helps, in the background and resumable; stored in a folder or S3-compatible storage (`object_store`), always through the server; deleted by hand; resumed from with `run.latest_checkpoint()`.
 - **P1** References: an artifact can be a URI (`s3://…`, `gs://…`, `/nfs/…`) plus optional size, hash and modified time, with nothing uploaded.
 - **P2** General artifacts on the same storage: versions and aliases (`latest`, `best`, `prod`), content-addressed dedup, files > 100 GB.
 - **P2** Linked to runs as input or output; lineage graph of which run produced or used which artifact.
@@ -243,7 +243,7 @@ Per project, editors; stored in Postgres and applied by the UI when reading: log
 
 ## 10. Self-hosting and operations
 
-- **P0 (done)** One-command `docker compose up`: `losscape` (API + UI), `postgres`, `clickhouse`. See docs/DEPLOYMENT.md.
+- **P0 (done)** One-command `docker compose up`: `losscape` (API + UI), `postgres`, `clickhouse`. See docs/server/install.md.
 - **P0** No outgoing network calls; telemetry is opt-in only.
 - **P0 (done)** Configured through environment variables or one TOML file.
 - **P1 (done)** Your own name, favicon and sign-in background; a public About page with versions and the licenses of the libraries in the build.

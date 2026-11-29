@@ -33,6 +33,12 @@ impl NativeRun {
         self.run.id().to_string()
     }
 
+    /// Its name: the one asked for, or, resuming, the one it already had.
+    #[getter]
+    fn name(&self) -> String {
+        self.run.name().to_owned()
+    }
+
     #[getter]
     fn dir(&self) -> PathBuf {
         self.run.dir().to_owned()
@@ -197,6 +203,7 @@ fn parse_object(json: &str) -> PyResult<Map<String, Value>> {
     group=String::new(), tags=Vec::new(), notes=String::new(), config_json=String::new(),
     python_version=String::new(), sdk_version=String::new(), console=false,
     system_interval=None, python_path=Vec::new(), details_json=String::new(), git_diff=true, code_dir=None, script_dir=None,
+    keep_existing_name=false,
 ))]
 #[allow(clippy::too_many_arguments)]
 fn start_run(
@@ -221,6 +228,7 @@ fn start_run(
     git_diff: bool,
     code_dir: Option<PathBuf>,
     script_dir: Option<PathBuf>,
+    keep_existing_name: bool,
 ) -> PyResult<NativeRun> {
     let mode = match (server, api_key) {
         (Some(server), Some(api_key)) => Mode::Online { server, api_key },
@@ -230,12 +238,22 @@ fn start_run(
     let mut opts = RunOptions::new(mode, root, project);
     opts.run_id = run_id
         .map(|id| {
-            id.parse::<RunId>()
-                .map_err(|e| PyValueError::new_err(format!("invalid run id {id:?}: {e}")))
+            let parsed = id
+                .parse::<RunId>()
+                .map_err(|e| PyValueError::new_err(format!("invalid run id {id:?}: {e}")))?;
+            // The server only takes these: refused here rather than at the first upload.
+            if parsed.as_bytes()[6] >> 4 != 7 {
+                return Err(PyValueError::new_err(format!(
+                    "invalid run id {id:?}: run ids are UUIDv7; use lsc.new_run_id(), or the id \
+                     of an existing run"
+                )));
+            }
+            Ok(parsed)
         })
         .transpose()?;
     opts.resume = resume;
     opts.name = name;
+    opts.keep_existing_name = keep_existing_name;
     opts.group = group;
     opts.tags = tags;
     opts.notes = notes;

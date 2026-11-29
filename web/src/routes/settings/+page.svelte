@@ -24,6 +24,7 @@
 	import AvatarCropDialog from '#lib/components/app/AvatarCropDialog.svelte';
 	import PasswordStrength from '#lib/components/app/PasswordStrength.svelte';
 	import CodeBlock from '#lib/components/app/CodeBlock.svelte';
+	import NotificationSettings from '#lib/components/app/NotificationSettings.svelte';
 	import UserAvatar from '#lib/components/app/UserAvatar.svelte';
 	import { notifyError, withToast } from '#lib/notify.js';
 
@@ -162,9 +163,12 @@
 		setTimeout(() => (copied = null), 1500);
 	}
 
+	// Asked for by `losscape login`, rather than on its command line: not in shell history.
 	const snippet = $derived(
 		created
-			? `export LOSSCAPE_SERVER=${location.origin}\nexport LOSSCAPE_API_KEY=${created.secret}`
+			? `losscape login ${location.origin}   # then paste the key\n\n` +
+					`# Or, for batch jobs and CI:\n` +
+					`export LOSSCAPE_SERVER=${location.origin}\nexport LOSSCAPE_API_KEY=${created.secret}`
 			: ''
 	);
 
@@ -282,7 +286,9 @@
 		</Card.Content>
 	</Card.Root>
 
-	<Card.Root>
+	<NotificationSettings />
+
+	<Card.Root id="api-keys" class="scroll-mt-16">
 		<Card.Header>
 			<Card.Title>API keys</Card.Title>
 			<Card.Description>

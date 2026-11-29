@@ -91,6 +91,7 @@ impl TestServer {
             live_recheck: Duration::from_millis(200),
             storage: Some(storage_location(&db)),
             max_checkpoint_bytes: 1 << 30,
+            notify: Default::default(),
         };
         let (state, flusher) = AppState::start(&config).await.expect("server starts");
         // Before serving: a client may already be waiting on the listener.

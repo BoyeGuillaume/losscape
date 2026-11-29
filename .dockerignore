@@ -7,7 +7,11 @@
 !proto/
 !scripts/third_party_notices.py
 !web/
+!docs/
 **/target
 web/node_modules
 web/build
+web/build-docs
 web/.svelte-kit
+docs/media
+docs/design

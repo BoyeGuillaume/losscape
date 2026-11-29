@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ProjectNotifications from '#lib/components/app/ProjectNotifications.svelte';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import UserPlus from '@lucide/svelte/icons/user-plus';
 	import UserRoundCog from '@lucide/svelte/icons/user-round-cog';
@@ -174,7 +175,7 @@
 				detail:
 					after === 'leave'
 						? 'You are no longer a member; they can add you back.'
-						: `You are now ${after === 'editor' ? 'an editor' : 'a viewer'}.`,
+						: `You are now ${after === 'editor' ? 'an editor' : after === 'guest' ? 'a guest' : 'a viewer'}.`,
 				failed: `Couldn't transfer ${project} to ${to}`
 			}
 		);
@@ -216,6 +217,8 @@
 	{:else if !access.data || !info.data}
 		<Skeleton class="h-48 rounded-xl" />
 	{:else}
+		<ProjectNotifications {project} />
+
 		<Card.Root>
 			<Card.Header>
 				<Card.Title>Archived runs</Card.Title>

@@ -295,3 +295,33 @@ def test_checkpoints_in_disabled_mode(tmp_path, monkeypatch):
     run = lsc.init(project="p")
     run.log_checkpoint(tmp_path / "anything")
     assert run.latest_checkpoint() is None
+
+
+def test_a_refused_log_doesnt_advance_the_step(offline):
+    with lsc.init(project="p") as run:
+        run.log({"loss": 1.0})
+        with pytest.raises(TypeError):
+            run.log({"loss": "not a number"})
+        assert run.step == 1
+        run.log({"loss": 0.5})
+        assert run.step == 2
+
+
+def test_a_resumed_run_keeps_its_name(offline):
+    first = lsc.init(project="p", name="baseline-3", console=False)
+    run_id = first.id
+    first.finish()
+    again = lsc.init(project="p", id=run_id, resume=True, console=False)
+    assert again.name == "baseline-3"
+    again.finish()
+    # A name given while resuming doesn't rename it (the server wouldn't either).
+    third = lsc.init(project="p", id=run_id, resume=True, name="other", console=False)
+    assert third.name == "baseline-3"
+    third.finish()
+
+
+def test_run_ids_are_uuid7(offline):
+    with pytest.raises(ValueError, match="UUIDv7"):
+        lsc.init(project="p", id="0a9f6f9b4c3e4d2f8a1b2c3d4e5f6a7b")
+    run = lsc.init(project="p", id=lsc.new_run_id(), console=False)
+    run.finish()

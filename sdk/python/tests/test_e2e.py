@@ -293,6 +293,8 @@ def test_checkpoints_round_trip(tmp_path):
         id=run.id,
         resume=True,
     )
+    # The name it has on the server, not a new random one.
+    assert resumed.name == run.name
     latest = resumed.latest_checkpoint()
     assert latest.name == "99" and (latest / "model.pt").read_bytes() == weights
     resumed.finish()

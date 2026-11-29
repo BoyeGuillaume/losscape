@@ -1,7 +1,7 @@
 name: Publish SDK
 
 # Push a tag `sdk-v<version>` to publish the SDK on PyPI as `losscape-sdk`, for the platforms
-# CI tests it on. PyPI trusts this workflow, so there's no password: see docs/DEPLOYMENT.md.
+# CI tests it on. PyPI trusts this workflow, so there's no password: see docs/reference/releasing.md.
 # Run by hand, it builds and checks the wheels but publishes nothing. Wheels only: a source
 # package wouldn't build, since `proto/` is outside the crates it would contain.
 on:

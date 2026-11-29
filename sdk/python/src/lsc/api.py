@@ -2,7 +2,7 @@
 
     import lsc
 
-    api = lsc.Api()  # LOSSCAPE_SERVER and LOSSCAPE_API_KEY, as for lsc.init()
+    api = lsc.Api()  # the server and key of `losscape login`, or LOSSCAPE_SERVER and _API_KEY
     runs = api.runs("mnist")
     best = max(runs, key=lambda r: r.summary.get("val/acc", 0))
     df = best.history(["train/loss", "val/acc"])  # pandas: pip install 'losscape-sdk[pandas]'
@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple
 
-from lsc import _native
+from lsc import _credentials, _native
 
 __all__ = ["Api", "ApiError", "Checkpoint", "CheckpointFile", "Point", "Run", "Runs"]
 
@@ -68,19 +68,18 @@ class CheckpointFile(NamedTuple):
 class Api:
     """A connection to a server, with an API key (web UI: Settings > API keys).
 
-    ``server`` and ``api_key`` default to ``LOSSCAPE_SERVER`` (else http://localhost:8080)
-    and ``LOSSCAPE_API_KEY``.
+    ``server`` and ``api_key`` default to ``LOSSCAPE_SERVER`` and ``LOSSCAPE_API_KEY``, else
+    to what ``losscape login`` saved (else http://localhost:8080), as for ``lsc.init()``.
     """
 
     def __init__(
         self, server: str | None = None, api_key: str | None = None, *, timeout: float = 60
     ):
-        api_key = api_key or os.environ.get("LOSSCAPE_API_KEY")
-        if not api_key:
-            raise ValueError("no API key: set LOSSCAPE_API_KEY or pass api_key=...")
-        server = server or os.environ.get("LOSSCAPE_SERVER") or "http://localhost:8080"
-        self.server = server.rstrip("/")
-        self._key = api_key
+        found = _credentials.resolve(server, api_key)
+        if not found.api_key:
+            raise ValueError(_credentials.NO_KEY)
+        self.server = found.server
+        self._key = found.api_key
         self.timeout = timeout
 
     def __repr__(self) -> str:

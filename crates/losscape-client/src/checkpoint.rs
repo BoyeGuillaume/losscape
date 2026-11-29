@@ -1,4 +1,4 @@
-//! Checkpoints of a run (docs/ARTIFACTS.md): folders copied (or moved) into the run's local
+//! Checkpoints of a run (docs/design/ARTIFACTS.md): folders copied (or moved) into the run's local
 //! folder when logged, then uploaded in the background like its metrics: file by file, in
 //! parts, compressed when it's worth it. What isn't uploaded stays, for `losscape sync`.
 

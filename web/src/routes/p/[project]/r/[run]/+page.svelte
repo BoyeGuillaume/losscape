@@ -1,4 +1,5 @@
 <script lang="ts">
+	import MuteRun from '#lib/components/app/MuteRun.svelte';
 	import Archive from '@lucide/svelte/icons/archive';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArchiveRestore from '@lucide/svelte/icons/archive-arrow-up';
@@ -515,17 +516,21 @@
 								class="inline-flex items-center gap-0.5 rounded-md bg-secondary py-0.5 pr-0.5 pl-1.5 font-mono text-xs text-secondary-foreground"
 							>
 								@{alias}
-								<button
-									class="rounded-sm p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
-									onclick={() => removeAlias(alias)}
-									title={`Remove @${alias}`}
-									aria-label={`Remove alias ${alias}`}
-								>
-									<X class="size-3" />
-								</button>
+								{#if canEdit}
+									<button
+										class="rounded-sm p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+										onclick={() => removeAlias(alias)}
+										title={`Remove @${alias}`}
+										aria-label={`Remove alias ${alias}`}
+									>
+										<X class="size-3" />
+									</button>
+								{/if}
 							</span>
 						{/each}
-						{#if addingAlias}
+						{#if !canEdit}
+							<!-- Aliases are set by editors and owners. -->
+						{:else if addingAlias}
 							<form class="flex items-center gap-1" onsubmit={addAlias}>
 								<Input
 									class="h-7 w-40 font-mono text-xs"
@@ -580,6 +585,7 @@
 						{#if selection.has(r.id)}<Check /> In compare{:else}<GitCompareArrows /> Add to
 							compare{/if}
 					</Button>
+					<MuteRun run={r.id} />
 					{#if canEdit}
 						<AbortRuns {project} runs={[r]} onDone={() => run.refresh()} />
 						<Button

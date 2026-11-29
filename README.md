@@ -47,12 +47,12 @@ To build it from source instead, which takes a few minutes, skip the `.env` line
 2. Create a project with **New project**. The SDK can't create projects.
 3. Create an API key under **Settings**, and copy it: it's only shown once.
 
-**3. Install the SDK** where your training runs, and tell it about the server:
+**3. Install the SDK** where your training runs, and log in to the server (paste the key when
+asked; it's saved for your user):
 
 ```sh
 pip install losscape-sdk
-export LOSSCAPE_SERVER=http://localhost:8080
-export LOSSCAPE_API_KEY=df_...
+losscape login http://localhost:8080
 ```
 
 The package is `losscape-sdk`, imported as `lsc`. The package named plain `losscape` on PyPI is an
@@ -116,17 +116,18 @@ More options and details are in the [SDK's documentation](sdk/python/README.md).
 
 ## Connecting the SDK to a server
 
-The SDK needs two things: where the server is, and an API key. Each can be an environment variable
-or an argument to `lsc.init`:
+The SDK needs two things: where the server is, and an API key. `losscape login` saves both once
+for your user. Each can also be an environment variable or an argument to `lsc.init`, which win
+over the saved login:
 
 | Environment variable | `lsc.init` argument | Default |
 |---|---|---|
-| `LOSSCAPE_SERVER` | `server` | `http://localhost:8080` |
-| `LOSSCAPE_API_KEY` | `api_key` | none: required, unless offline |
+| `LOSSCAPE_SERVER` | `server` | the saved login, else `http://localhost:8080` |
+| `LOSSCAPE_API_KEY` | `api_key` | the saved login; required, unless offline |
 | `LOSSCAPE_PROJECT` | `project` | `uncategorized` |
 | `LOSSCAPE_MODE` | `mode` | `online`, or `offline`, `disabled` |
 
-Prefer the environment variables for the key, so it stays out of your code. You also need to be the
+Keep the key out of your code: `losscape login`, or the environment variable for batch jobs and CI. You also need to be the
 project's owner or an editor. The owner adds people under the project's **Settings**.
 
 ### Training on another machine
@@ -155,15 +156,15 @@ docker compose up -d --wait --no-build
 ```
 
 Caddy then serves it on port 443 with a Let's Encrypt certificate, or your own for a name on
-internal DNS ([HTTPS](docs/DEPLOYMENT.md#https)).
+internal DNS ([HTTPS](docs/server/https.md)).
 
 Then, on the training machine:
 
 ```sh
-export LOSSCAPE_SERVER=https://losscape.example.com
+losscape login https://losscape.example.com
 ```
 
-Read [Before opening it to others](docs/DEPLOYMENT.md#before-opening-it-to-others) first, and
+Read [Before opening it to others](docs/server/security.md) first, and
 create your account right after starting it. Plain HTTP
 across a network would send passwords and API keys in the clear.
 
@@ -191,14 +192,14 @@ In the cases where the server refuses or can't be reached, the data stays in the
 
 | What you see | What it means | What to do |
 |---|---|---|
-| `ValueError: no API key` | The key isn't set here | Set `LOSSCAPE_API_KEY`, in the shell that runs your script |
-| `server rejected runs/init: unauthorized` | The key is wrong or was revoked | Create a new key under **Settings** |
+| `ValueError: no API key` | No key for this server here | Run `losscape login`, or set `LOSSCAPE_API_KEY` in the shell that runs your script |
+| `server rejected runs/init: unauthorized` | The key is wrong or was revoked | Create a new key under **Settings**, then `losscape login` again |
 | `unknown_project: project "..." does not exist` | The project doesn't exist, or you aren't a member of it | Check the spelling, create it in the web interface, or ask its owner to add you |
 | `not uploaded yet (...) Connection refused` | Nothing is listening at that address | Check `docker compose ps`, `LOSSCAPE_SERVER`, and your SSH tunnel |
 | `ModuleNotFoundError: No module named 'lsc'` | The SDK isn't installed in this environment | Run `pip install losscape-sdk`. Plain `losscape` is a different project |
 
-For problems with the server itself, see
-[Troubleshooting](docs/DEPLOYMENT.md#troubleshooting) in the deployment guide.
+`losscape status` shows which server and key are used, and whether they work. For problems with
+the server itself, see [Troubleshooting](docs/server/troubleshooting.md).
 
 ## Running the server
 
@@ -215,8 +216,9 @@ changes. If you build from source, use `--build` in place of `--no-build`, with 
 This runs the server and web interface, Postgres (accounts, projects, runs) and ClickHouse (metrics and
 console output). A small team fits on 4 vCPU and 8 GB of memory.
 
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) covers everything else: HTTPS, external sign-in, all settings,
-your own name and look, published images, upgrades, and backups.
+The documentation covers everything else, and every server shows it at `/docs`: HTTPS, external
+sign-in, all settings, your own name and look, upgrades, backups, and setting it up by hand.
+Start from [docs/getting-started/introduction.md](docs/getting-started/introduction.md).
 
 ## Development
 
@@ -264,14 +266,15 @@ compose.yaml            the whole thing, in Docker
 - Browser sessions: random 256-bit token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over
   HTTPS); stored as SHA-256. Cross-site state-changing requests are refused.
 - API keys (`df_...`): per user, shown once, stored as SHA-256, revocable, and revoked when the
-  password changes. They log runs and read data; managing keys, members and projects takes a
-  signed-in session, so that a leaked key can't keep itself alive or delete anything.
+  password changes. They log runs, read data, and act on checkpoints within the key owner's
+  role (an editor's key can delete checkpoints). Managing keys, members and projects takes a
+  signed-in session, so that a leaked key can't keep itself alive or take over a project.
 - Projects: created in the UI (New project), never by the SDK; the creator is owner. One owner
   per project (manages members and settings; ownership moves only by transfer), editors (log
   runs), viewers (read, checkpoints included), guests (read runs and charts, not checkpoints).
   Non-members get 404.
 - External sign-in: OpenID Connect (PKCE, verified ID token) and GitHub; see
-  [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+  [External sign-in](docs/server/sign-in.md).
 - Behind a reverse proxy, client addresses come from `X-Forwarded-For` only if it's listed in
   `LOSSCAPE_TRUSTED_PROXIES`.
 - SQL is always parameterized; the UI escapes all output, behind a strict

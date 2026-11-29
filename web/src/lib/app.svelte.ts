@@ -1,6 +1,6 @@
 import { toast } from 'svelte-sonner';
 
-// What this deployment calls itself and how it looks (see docs/DEPLOYMENT.md). Public, since
+// What this deployment calls itself and how it looks (see docs/server/branding.md). Public, since
 // the sign-in page shows it too.
 
 type AppInfo = {

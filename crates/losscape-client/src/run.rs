@@ -54,6 +54,9 @@ pub struct RunOptions {
     pub resume: bool,
     pub project: String,
     pub name: String,
+    /// Resuming: the name the run already has (on the server, else in its local log) wins over
+    /// `name`, which is only for a run that turns out to be new.
+    pub keep_existing_name: bool,
     pub group: String,
     pub tags: Vec<String>,
     pub notes: String,
@@ -77,6 +80,7 @@ impl RunOptions {
             resume: false,
             project: project.into(),
             name: String::new(),
+            keep_existing_name: false,
             group: String::new(),
             tags: Vec::new(),
             notes: String::new(),
@@ -124,6 +128,7 @@ pub struct Run {
     sampler: Mutex<Option<Sampler>>,
     owner_pid: u32,
     run_id: RunId,
+    name: String,
     dir: PathBuf,
     next_step: Option<u64>,
 }
@@ -178,7 +183,7 @@ impl Run {
         let mut writer = WalWriter::open(&dir).map_err(local)?;
         let has_local_log = dir.join(INIT_FILE).exists();
 
-        let init = RunInit {
+        let mut init = RunInit {
             run_id: run_id.as_bytes().to_vec(),
             project: opts.project.clone(),
             name: opts.name.clone(),
@@ -209,11 +214,21 @@ impl Run {
                 Mode::Online { server, api_key } => {
                     let server = fetch_resume_point(server, api_key, &init)
                         .map_err(|err| StartError::Resume { run_id, err })?;
+                    if opts.keep_existing_name && !server.name.is_empty() {
+                        init.name = server.name.clone();
+                    }
                     writer.start_at(server.next_seq).map_err(local)?;
                     next_step = local_next.max(server.last_step.map(|s| s + 1));
                     first_console_line = first_console_line.max(server.next_console_line);
                 }
-                Mode::Offline if has_local_log => next_step = local_next,
+                Mode::Offline if has_local_log => {
+                    next_step = local_next;
+                    if opts.keep_existing_name
+                        && let Some(name) = local_name(&dir)
+                    {
+                        init.name = name;
+                    }
+                }
                 Mode::Offline => return Err(StartError::ResumeOffline(run_id)),
             }
         }
@@ -280,6 +295,7 @@ impl Run {
         env.details
             .insert("console".into(), Value::Object(console_state));
 
+        let init_name = init.name.clone();
         let background = Background {
             shared: shared.clone(),
             dir: dir.clone(),
@@ -327,6 +343,7 @@ impl Run {
             sampler: Mutex::new(sampler),
             owner_pid: std::process::id(),
             run_id,
+            name: init_name,
             dir,
             next_step,
         })
@@ -334,6 +351,11 @@ impl Run {
 
     pub fn id(&self) -> RunId {
         self.run_id
+    }
+
+    /// Its name: the one asked for, or, resuming, the one it already had.
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     pub fn dir(&self) -> &Path {
@@ -752,6 +774,12 @@ struct Logged {
     /// Highest step of a metric (system metrics aside: their step is the time).
     max_step: Option<u64>,
     next_console_line: u64,
+}
+
+/// The name a run was started with, from its local log.
+fn local_name(dir: &Path) -> Option<String> {
+    let bytes = std::fs::read(dir.join(INIT_FILE)).ok()?;
+    Some(RunInit::decode(bytes.as_slice()).ok()?.name).filter(|n| !n.is_empty())
 }
 
 /// What a run's local log holds (for resuming after a crash).

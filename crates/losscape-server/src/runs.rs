@@ -14,6 +14,7 @@ use crate::error::ApiError;
 use crate::ingest::window::SeqWindow;
 use crate::ingest::{json_object_or_none, parse_run_id, strip_nul};
 use crate::live::LiveEvent;
+use crate::notifications;
 use crate::proto_body::Proto;
 use crate::state::AppState;
 
@@ -74,9 +75,9 @@ pub async fn init(
 
     let created = sqlx::query(
         "INSERT INTO runs (id, project_id, name, group_name, tags, notes, config, environment,
-                           client_created_at)
+                           client_created_at, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-                 CASE WHEN $9 > 0 THEN to_timestamp($9 / 1000.0) END)
+                 CASE WHEN $9 > 0 THEN to_timestamp($9 / 1000.0) END, $10)
          ON CONFLICT (id) DO NOTHING",
     )
     .bind(run_id)
@@ -88,6 +89,7 @@ pub async fn init(
     .bind(Json(&config))
     .bind(Json(&environment))
     .bind(req.client_time_ms)
+    .bind(user.id)
     .execute(&mut *tx)
     .await?
     .rows_affected()
@@ -105,6 +107,7 @@ pub async fn init(
         }
         tx.commit().await?;
         state.remember_run(run_id, project_id);
+        notifications::run_created(&state, run_id).await;
         return Ok(Proto(RunInitResponse {
             run_id: req.run_id,
             project: req.project,
@@ -136,8 +139,17 @@ pub async fn init(
             "this run belongs to another project",
         ));
     }
+    // Coming back from an end (or a crash) is a start again; resuming a running run isn't.
+    let was: (String, bool) = sqlx::query_as(
+        "SELECT state, heartbeat_at < now() - interval '2 minutes' FROM runs WHERE id = $1",
+    )
+    .bind(run_id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let restarted = was.0 != "running" || was.1;
     sqlx::query(
         "UPDATE runs SET state = 'running', heartbeat_at = now(), finished_at = NULL,
+                         crash_notified_at = NULL,
                          abort_requested_at = NULL,
                          exit_code = NULL, archived_at = NULL, config = config || $2
          WHERE id = $1",
@@ -148,6 +160,9 @@ pub async fn init(
     .await?;
     tx.commit().await?;
     state.remember_run(run_id, project_id);
+    if restarted {
+        notifications::notify_quietly(&state, run_id, notifications::Kind::Started).await;
+    }
 
     Ok(Proto(RunInitResponse {
         run_id: req.run_id,
@@ -177,7 +192,7 @@ pub async fn heartbeat(
         .await?;
     let abort: Option<bool> = sqlx::query_scalar(
         "WITH touched AS (
-             UPDATE runs SET heartbeat_at = now()
+             UPDATE runs SET heartbeat_at = now(), crash_notified_at = NULL
              WHERE id = $1 AND heartbeat_at < now() - interval '10 seconds'
              RETURNING id
          )
@@ -209,20 +224,33 @@ pub async fn finish(
         RunExitState::Failed => "failed",
         RunExitState::Killed => "killed",
     };
-    let updated = sqlx::query(
+    // Its state before: only the end of a run that was running is announced (a finish sent
+    // again, after a lost answer, isn't).
+    let mut tx = state.pg().begin().await?;
+    let before: Option<String> =
+        sqlx::query_scalar("SELECT state FROM runs WHERE id = $1 FOR UPDATE")
+            .bind(run_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some(before) = before else {
+        return Err(ApiError::unknown_run());
+    };
+    sqlx::query(
         "UPDATE runs SET state = $2, exit_code = $3, last_seq = $4,
-                         finished_at = now(), heartbeat_at = now()
+                         finished_at = now(), heartbeat_at = now(), crash_notified_at = NULL
          WHERE id = $1",
     )
     .bind(run_id)
     .bind(run_state)
     .bind(req.exit_code)
     .bind(req.last_seq as i64)
-    .execute(state.pg())
-    .await?
-    .rows_affected();
-    if updated == 0 {
-        return Err(ApiError::unknown_run());
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    if before == "running"
+        && let Some(kind) = notifications::Kind::ended(run_state)
+    {
+        notifications::notify_quietly(&state, run_id, kind).await;
     }
     state.live().publish(LiveEvent::State {
         run_id,

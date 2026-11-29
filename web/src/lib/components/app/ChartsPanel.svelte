@@ -304,7 +304,7 @@
 {:else if series.length === 0}
 	<EmptyCard icon={ChartLine} title="No runs charted">
 		{#snippet description()}
-			Pick the runs to chart with the dots next to their names in the table above.
+			Pick the runs to chart with the checkboxes in the table above.
 		{/snippet}
 	</EmptyCard>
 {:else if loaded && keys.length === 0 && empty}

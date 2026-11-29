@@ -1,5 +1,5 @@
 //! Checkpoints: folders a run uploads at a step, kept in the configured storage
-//! (docs/ARTIFACTS.md). One is created from its manifest, its files are uploaded in parts (each
+//! (docs/design/ARTIFACTS.md). One is created from its manifest, its files are uploaded in parts (each
 //! checked against its hash), and it's committed once they're all there. All of it goes through
 //! the server, which checks who asks: storage is never reached directly.
 

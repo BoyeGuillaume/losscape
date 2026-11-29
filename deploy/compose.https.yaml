@@ -10,7 +10,7 @@
 #
 #   LOSSCAPE_CERTIFICATE=files      # certs/cert.pem (with its chain) and certs/key.pem
 #
-# See docs/DEPLOYMENT.md, HTTPS. Needs Docker Compose 2.24.4 or newer (`!reset`).
+# See docs/server/https.md. Needs Docker Compose 2.24.4 or newer (`!reset`).
 services:
   losscape:
     ports: !reset []

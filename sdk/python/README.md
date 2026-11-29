@@ -49,7 +49,7 @@ if (ckpt := run.latest_checkpoint()) is not None:  # a local folder, or None
 - `latest_checkpoint()` and `checkpoint(step)` use a copy still on this machine, or
   download it, into `checkpoint-cache/<run id>/<step>` under `LOSSCAPE_DIR`, kept until you
   delete it.
-- The server must have checkpoint storage (`LOSSCAPE_STORAGE`, see docs/DEPLOYMENT.md).
+- The server must have checkpoint storage (`LOSSCAPE_STORAGE`, see docs/server/settings.md).
 
 Each checkpoint has a link of its own through the server, whatever the storage behind it (copy
 it from the run's Checkpoints tab): the whole checkpoint as a tar archive, and `<link>/<path>`
@@ -72,7 +72,7 @@ metric.
 ## Reading runs back
 
 `lsc.Api()` reads what the server stored, for analysis in scripts and notebooks. It connects
-like `lsc.init()` does: `LOSSCAPE_SERVER` and `LOSSCAPE_API_KEY`, or `lsc.Api(server, api_key)`.
+like `lsc.init()` does: `lsc.Api(server, api_key)`, else `LOSSCAPE_SERVER` and `LOSSCAPE_API_KEY`, else what `losscape login` saved.
 
 ```python
 import lsc
@@ -141,15 +141,15 @@ this version on. If a folder above it was already there, it keeps its permission
 | `project` | `LOSSCAPE_PROJECT` | `uncategorized` |
 | `mode` | `LOSSCAPE_MODE` | `online` (`offline`, `disabled`) |
 | `dir` | `LOSSCAPE_DIR` | `./.losscape` |
-| `server` | `LOSSCAPE_SERVER` | `http://localhost:8080` |
-| `api_key` | `LOSSCAPE_API_KEY` | required online: create one in the web UI, Settings > API keys |
+| `server` | `LOSSCAPE_SERVER` | what `losscape login` saved, else `http://localhost:8080` |
+| `api_key` | `LOSSCAPE_API_KEY` | what `losscape login` saved; required online: create one in the web UI, Settings > API keys |
 | `console` | `LOSSCAPE_CONSOLE` | on: stdout and stderr are recorded (off on Windows and in Jupyter) |
 | `git_diff` | `LOSSCAPE_GIT_DIFF` | on: uncommitted changes are recorded (whether there are any always is) |
 | `code_dir` | `LOSSCAPE_CODE_DIR` | where the code's git repository is: the working directory, or the main script's folder if that isn't in one |
 | `system_metrics` | `LOSSCAPE_SYSTEM_METRICS` | on: CPU, memory, disk, network, NVIDIA GPUs |
 | | `LOSSCAPE_SYSTEM_INTERVAL` | 5 s |
 | `finish(timeout=)` | `LOSSCAPE_FINISH_TIMEOUT` | 60 s |
-| | `LOSSCAPE_SILENT=1` | print nothing |
+| | `LOSSCAPE_SILENT=1` | no start and end messages (warnings still print) |
 
 ## Other things
 

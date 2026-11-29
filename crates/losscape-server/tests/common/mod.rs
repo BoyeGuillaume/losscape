@@ -38,13 +38,28 @@ impl TestServer {
     }
 
     pub async fn start_with(auth: AuthConfig) -> Option<Self> {
-        let mut server = Self::start_bare(auth).await?;
+        Self::start_notifying(auth, Default::default()).await
+    }
+
+    /// With email and webhooks set up as in `notify`.
+    pub async fn start_notifying(
+        auth: AuthConfig,
+        notify: losscape_server::config::NotifyConfig,
+    ) -> Option<Self> {
+        let mut server = Self::start_bare_notifying(auth, notify).await?;
         server.api_key = user(&server.state, "admin").await.1;
         Some(server)
     }
 
     /// No users yet (`api_key` is empty).
     pub async fn start_bare(auth: AuthConfig) -> Option<Self> {
+        Self::start_bare_notifying(auth, Default::default()).await
+    }
+
+    async fn start_bare_notifying(
+        auth: AuthConfig,
+        notify: losscape_server::config::NotifyConfig,
+    ) -> Option<Self> {
         dotenvy::from_path(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.env")).ok();
         let (Ok(pg_url), Ok(ch_url)) = (
             std::env::var("DATABASE_URL"),
@@ -87,6 +102,7 @@ impl TestServer {
             live_recheck: Duration::from_millis(200),
             storage: Some(storage_location(&db)),
             max_checkpoint_bytes: 1 << 30,
+            notify,
         };
         let storage_dir = std::env::temp_dir().join(&db);
         let (state, flusher) = AppState::start(&config).await.expect("server starts");

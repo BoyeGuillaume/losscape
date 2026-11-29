@@ -182,7 +182,7 @@ export type ProjectInfo = {
 	checkpoint_retention: CheckpointRetention;
 };
 
-/** How long a project keeps checkpoints (docs/ARTIFACTS.md). */
+/** How long a project keeps checkpoints (docs/design/ARTIFACTS.md). */
 export type CheckpointRetention = {
 	/** Deleted this long after upload; null: kept until deleted by hand. */
 	days: number | null;
@@ -261,7 +261,7 @@ export type CheckpointFile = {
 	parts: number;
 };
 
-/** Files a run saved at a step (docs/ARTIFACTS.md); `files` only from its own endpoint. */
+/** Files a run saved at a step (docs/design/ARTIFACTS.md); `files` only from its own endpoint. */
 export type Checkpoint = {
 	id: string;
 	run: string;

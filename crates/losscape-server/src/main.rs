@@ -21,7 +21,7 @@ losscape server
 Usage: losscape-server [--config <file>] [healthcheck]
 
   --config <file>  Settings from a TOML file, for what the environment doesn't set
-                   (also LOSSCAPE_CONFIG). See docs/DEPLOYMENT.md
+                   (also LOSSCAPE_CONFIG). See docs/server/settings.md
   healthcheck      Ask a running server whether it's ready: exit status 0 if it is
   --version        Print the version
 ";
@@ -139,6 +139,8 @@ async fn serve(file: Option<PathBuf>) -> Result<(), Error> {
     let live = state.live().clone();
     let purger = losscape_server::purge::spawn_purger(state.clone());
     let cleaner = losscape_server::checkpoints::spawn_cleaner(state.clone());
+    let watcher = losscape_server::notifications::spawn_watch(state.clone());
+    let deliverer = losscape_server::delivery::spawn(state.clone());
     let backfill = state.clone();
     let backfiller = tokio::spawn(async move {
         match losscape_server::purge::backfill_last_step(&backfill).await {
@@ -196,6 +198,8 @@ async fn serve(file: Option<PathBuf>) -> Result<(), Error> {
     // The flusher ends once nothing can queue any more: these hold the state as well.
     purger.abort();
     cleaner.abort();
+    watcher.abort();
+    deliverer.abort();
     backfiller.abort();
     // The router (and its queue handles) is gone; let the flusher write what is queued.
     flusher.await?;

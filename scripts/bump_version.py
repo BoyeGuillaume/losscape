@@ -49,8 +49,9 @@ def edits(old: str, new: str) -> dict[str, list[tuple[str, str, int]]]:
         "web/package.json": [(f'"version": "{old}"', f'"version": "{new}"', 1)],
         "README.md": [(f"{image}{old}", f"{image}{new}", 1)],
         "deploy/env.example": [(f"{image}{old}", f"{image}{new}", 1)],
-        "docs/DEPLOYMENT.md": [
-            (f"{image}{old}", f"{image}{new}", 2),
+        "docs/server/install.md": [(f"{image}{old}", f"{image}{new}", 1)],
+        "docs/server/manual.md": [(f"{image}{old}", f"{image}{new}", 1)],
+        "docs/reference/releasing.md": [
             (f"server-v{old}", f"server-v{new}", 2),
             (f"sdk-v{old}", f"sdk-v{new}", 2),
         ],

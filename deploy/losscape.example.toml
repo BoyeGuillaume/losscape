@@ -30,10 +30,18 @@ max_checkpoint_gb = 100
 
 # HTTPS rather than plain HTTP, with this certificate (and its chain) and key, PEM files read
 # again when they change. For the hop from a reverse proxy on another machine; see
-# docs/DEPLOYMENT.md, Setting it up by hand.
+# docs/server/manual.md.
 # [tls]
 # cert = "/etc/losscape/tls/server.pem"
 # key = "/etc/losscape/tls/server.key"
+
+# Run notifications by email (a mail server), and posted to webhooks people give: these to
+# public addresses only, and to the networks in webhook_allow.
+[notifications]
+# smtp_url = "smtps://user:password@smtp.example.com:465"
+# email_from = "losscape <losscape@example.com>"
+webhooks = "on"
+# webhook_allow = ["10.20.0.0/16"]
 
 [database]
 # On another machine, encrypted, checking the server's certificate against your CA:

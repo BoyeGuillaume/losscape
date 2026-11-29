@@ -1866,3 +1866,93 @@ async fn preferences_follow_the_user() {
     assert_eq!(me["preferences"], saved, "refusals change nothing");
     server.stop().await;
 }
+
+#[tokio::test]
+async fn search_finds_projects_and_runs_its_caller_can_see() {
+    let server = server!();
+    assert_eq!(
+        server.create_project("vision-lab").await,
+        StatusCode::CREATED
+    );
+    let mut ids = Vec::new();
+    for (name, tags) in [
+        ("resnet-cifar", vec!["baseline"]),
+        ("resnet-imagenet", vec![]),
+        ("vit_small", vec!["sweep-3"]),
+    ] {
+        let run = RunId::new();
+        let (status, body) = server
+            .send(
+                "/api/v1/runs/init",
+                RunInit {
+                    run_id: run.as_bytes().to_vec(),
+                    project: "vision-lab".into(),
+                    name: name.into(),
+                    tags: tags.into_iter().map(String::from).collect(),
+                    ..Default::default()
+                },
+                false,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{}", error_of(&body));
+        ids.push(uuid::Uuid::from_bytes(*run.as_bytes()));
+    }
+    sqlx::query(
+        "INSERT INTO run_aliases (project_id, alias, run_id)
+         SELECT project_id, 'champion', id FROM runs WHERE id = $1",
+    )
+    .bind(ids[2])
+    .execute(server.state.pg())
+    .await
+    .unwrap();
+
+    let names = |body: &serde_json::Value| -> Vec<String> {
+        body["runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let search = |q: &str| {
+        let uri = format!("/api/v1/search?q={}", urlencode(q));
+        let server = &server;
+        async move { listing(server, &uri).await }
+    };
+
+    let found = search("RESNET").await;
+    assert_eq!(names(&found).len(), 2);
+    assert_eq!(found["projects"], serde_json::json!([]));
+    // The exact name first, then what contains it.
+    assert_eq!(names(&search("resnet-cifar").await), ["resnet-cifar"]);
+    assert_eq!(names(&search("champ").await), ["vit_small"]);
+    assert_eq!(names(&search("sweep-3").await), ["vit_small"]);
+    let prefix = ids[1].simple().to_string()[..8].to_owned();
+    assert!(names(&search(&prefix).await).contains(&"resnet-imagenet".to_owned()));
+    // `_` is a character, not "any character".
+    assert_eq!(names(&search("t_s").await), ["vit_small"]);
+    assert!(names(&search("t%s").await).is_empty());
+    let projects = search("vision").await;
+    assert_eq!(projects["projects"][0]["name"], "vision-lab");
+    assert_eq!(projects["projects"][0]["runs"], 3);
+    assert_eq!(search("  ").await["runs"], serde_json::json!([]));
+
+    // Someone else, not a member: nothing of it.
+    let (_, key) = common::user(&server.state, "mallory").await;
+    let req = Request::get("/api/v1/search?q=resnet")
+        .header(header::AUTHORIZATION, format!("Bearer {key}"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, body) = server.call(req).await;
+    assert_eq!(status, StatusCode::OK);
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body, serde_json::json!({"projects": [], "runs": []}));
+
+    let (status, _) = get_json(&server, &format!("/api/v1/search?q={}", "x".repeat(101))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    server.stop().await;
+}
+
+fn urlencode(text: &str) -> String {
+    url::form_urlencoded::byte_serialize(text.as_bytes()).collect()
+}

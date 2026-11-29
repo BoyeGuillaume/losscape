@@ -7,6 +7,8 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+# The docs, shown at /docs, are built into it.
+COPY docs/ /src/docs/
 RUN npm run build
 
 # ---- The server --------------------------------------------------------------------

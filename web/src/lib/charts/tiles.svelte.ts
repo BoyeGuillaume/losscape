@@ -1,4 +1,4 @@
-// Metric data as tiles (docs/REQUIREMENTS.md, Design 1). Level k splits the step axis
+// Metric data as tiles (docs/design/REQUIREMENTS.md, Design 1). Level k splits the step axis
 // into buckets of 2^k steps; a tile is TILE_BUCKETS consecutive buckets. Bucket bounds
 // don't depend on the view, so tiles are cached and reused across zooms; buckets carry
 // combinable aggregates, so live points can be folded into cached tiles.

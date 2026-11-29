@@ -1,12 +1,12 @@
 //! Console capture: what the process writes to stdout and stderr, as numbered lines
-//! (docs/REQUIREMENTS.md, Design 3).
+//! (docs/design/REQUIREMENTS.md, Design 3).
 //!
 //! The file descriptors themselves are redirected, so output of C extensions, CUDA and
 //! subprocesses is included. A descriptor that was a terminal gets a pseudo-terminal, so
 //! progress bars still see one and keep animating; anything else gets a pipe. One thread
 //! per stream copies everything to the original destination and feeds a small screen
 //! model that applies `\r`, `\n` and the ANSI sequences progress bars use (cursor up,
-//! erase line). A tqdm bar becomes one line, re-sent at most once a second while it
+//! erase line). A tqdm bar becomes one line, re-sent at most every 250 ms while it
 //! changes, instead of thousands.
 
 use std::collections::VecDeque;

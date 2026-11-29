@@ -150,7 +150,7 @@ trigger; the server deletes those files within a minute.
 3. **Web UI (done):** a Checkpoints tab on the run page (step, time, files, size, uploads in
    progress; a file or all of them as a tar archive; delete), checkpoint count and size in the
    runs table (a column, shown by default when a run has some).
-4. **Docs (done):** the SDK README, storage in docs/DEPLOYMENT.md (the volume or S3 settings,
+4. **Docs (done):** the SDK README, storage in docs/server/operating.md (the volume or S3 settings,
    backing it up with the databases, sizing the disk).
 
 `PATCH /api/v1/checkpoints/{id}` `{"important": bool}` (editors); a project's retention in

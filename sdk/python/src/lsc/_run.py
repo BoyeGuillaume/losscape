@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from lsc import _model, _native
+from lsc import _credentials, _model, _native
 from lsc.utils import random_name
 
 _PROJECT_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
@@ -197,17 +197,19 @@ class Run:
             return
         if step is None:
             step = self._step
-            if commit is not False:
-                self._step = step + 1
+            after = step if commit is False else step + 1
         else:
             if step < 0:
                 raise ValueError("step must be >= 0")
-            self._step = step if commit is False else step + 1
+            after = step if commit is False else step + 1
         if type(data) is not dict:
             if not isinstance(data, Mapping):
                 raise TypeError(f"log() takes a dict of metrics, got {type(data).__name__}")
             data = dict(data)
+        # Only once logged: a refused call (a value that isn't a number) keeps nothing, step
+        # included.
         native.log(data, step)
+        self._step = after
 
     def log_checkpoint(
         self, path: str | os.PathLike[str], step: int | None = None, *, move: bool = False
@@ -562,10 +564,11 @@ def init(
 
     Settings fall back to environment variables: ``LOSSCAPE_PROJECT``,
     ``LOSSCAPE_MODE`` (online | offline | disabled), ``LOSSCAPE_DIR`` (local logs,
-    default ``./.losscape``), ``LOSSCAPE_SERVER`` (default http://localhost:8080),
-    ``LOSSCAPE_API_KEY``, ``LOSSCAPE_CONSOLE`` (capture stdout/stderr; default on,
-    except on Windows and in Jupyter), ``LOSSCAPE_SYSTEM_METRICS`` (CPU, memory, disk,
-    network, NVIDIA GPUs; default on), ``LOSSCAPE_SYSTEM_INTERVAL`` (seconds, 5) and
+    default ``./.losscape``), ``LOSSCAPE_SERVER`` and ``LOSSCAPE_API_KEY`` (else what
+    ``losscape login`` saved; else http://localhost:8080), ``LOSSCAPE_CONSOLE`` (capture
+    stdout/stderr; default on, except on Windows and in Jupyter), ``LOSSCAPE_SYSTEM_METRICS``
+    (CPU, memory, disk, network, NVIDIA GPUs; default on), ``LOSSCAPE_SYSTEM_INTERVAL``
+    (seconds, 5) and
     ``LOSSCAPE_GIT_DIFF`` (record uncommitted changes; default on).
 
     Git's commit, remote and diff are read where the code is: ``code_dir`` (or
@@ -580,6 +583,9 @@ def init(
     mode = mode or os.environ.get("LOSSCAPE_MODE") or "online"
     if mode not in _MODES:
         raise ValueError(f"mode must be one of {', '.join(_MODES)}, got {mode!r}")
+    # Resuming, a run keeps the name it has (the server doesn't rename on resume): `name`, or a
+    # random one, only for a run that turns out to be new.
+    keep_existing_name = resume
     name = name or random_name()
     config = dict(config or {})
 
@@ -590,16 +596,13 @@ def init(
 
     server_args: dict[str, str] = {}
     if mode == "online":
-        api_key = api_key or os.environ.get("LOSSCAPE_API_KEY")
-        if not api_key:
+        found = _credentials.resolve(server, api_key)
+        if not found.api_key:
             raise ValueError(
-                "no API key: set LOSSCAPE_API_KEY or pass api_key=..., "
-                "or use mode='offline' and upload later with `losscape sync`"
+                f"{_credentials.NO_KEY}, or use mode='offline' and upload later with "
+                "`losscape sync`"
             )
-        server_args = {
-            "server": server or os.environ.get("LOSSCAPE_SERVER") or "http://localhost:8080",
-            "api_key": api_key,
-        }
+        server_args = {"server": found.server, "api_key": found.api_key}
 
     interval = float(os.environ.get("LOSSCAPE_SYSTEM_INTERVAL") or 5)
     capture_console, console_off = _console_setting(console)
@@ -628,8 +631,10 @@ def init(
         git_diff=_flag(git_diff, "LOSSCAPE_GIT_DIFF", True),
         code_dir=code_dir or os.environ.get("LOSSCAPE_CODE_DIR") or None,
         script_dir=_script_dir(),
+        keep_existing_name=keep_existing_name,
         **server_args,
     )
+    name = native.name
     start_step = native.next_step or 0
     run = Run(
         native,
