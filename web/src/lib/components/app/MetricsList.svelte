@@ -235,7 +235,7 @@
 				</span>
 			</div>
 
-			<div class="overflow-hidden rounded-lg border" role="list" aria-label="Metrics">
+			<div class="overflow-hidden border-y" role="list" aria-label="Metrics">
 				{#each sections as [section, sectionNames] (section)}
 					{@const open = !collapsed[`section:${section}`] || !!query.trim()}
 					{#if section}
@@ -375,7 +375,7 @@
 					<span class="font-mono">val/pck-16</span>.
 				</p>
 			{:else}
-				<ul class="divide-y rounded-lg border">
+				<ul class="divide-y border-y">
 					{#each candidates as f (f.pattern)}
 						{@const charts = chartsOf(f.pattern)}
 						<li class="flex items-center gap-3 px-3 py-2">

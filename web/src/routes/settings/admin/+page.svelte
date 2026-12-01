@@ -97,7 +97,7 @@
 						{/snippet}
 					</EmptyCard>
 				{:else}
-					<ul class="divide-y rounded-lg border">
+					<ul class="divide-y border-y">
 						{#each requests.data as r (r.id)}
 							<li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
 								<div class="grid min-w-0 flex-1 gap-0.5">

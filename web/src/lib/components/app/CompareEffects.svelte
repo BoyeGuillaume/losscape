@@ -64,12 +64,16 @@
 		if (e.groups < 4) return 'few runs';
 		return e.score >= 0.7 ? 'strong' : e.score >= 0.4 ? 'moderate' : 'weak';
 	}
-	/** The best value of a category, by the metric (its direction, else the highest). */
-	function bestLevel(e: Effect) {
-		const sorted = [...e.levels].sort((a, b) =>
-			better === 'min' ? a.mean - b.mean : b.mean - a.mean
-		);
-		return sorted[0];
+	/** Where the metric is lowest and highest, and which of them is best (with a direction
+	 * set for it: without, nothing says which). */
+	function extremes(e: Effect) {
+		const sorted = [...e.levels].sort((a, b) => a.mean - b.mean);
+		const [lowest, highest] = [sorted[0], sorted[sorted.length - 1]];
+		return {
+			lowest,
+			highest,
+			best: better === 'min' ? lowest : better === 'max' ? highest : null
+		};
 	}
 	/** Whether the metric going `up` is good news (null: no direction set). */
 	const goodWhen = (up: boolean) => (better ? (better === 'max') === up : null);
@@ -166,7 +170,7 @@
 		{:else}
 			<!-- The settings, strongest first: a row each (or for those changed together). -->
 			<ol
-				class="grid divide-y rounded-lg border"
+				class="grid divide-y border-y"
 				aria-label="Settings by how closely {label(chosen)} follows them"
 			>
 				{#each analysis.effects as e (e.keys[0])}
@@ -234,10 +238,16 @@
 										)}
 									</span>
 								{:else}
-									{@const best = bestLevel(e)}
+									{@const { lowest, highest, best } = extremes(e)}
 									{#if e.kind === 'number'}
-										<!-- Not one way: where it's best says it. -->
-										<span class="mr-2">best at {fmt(best.value)} →</span>
+										<!-- Not one way: where it's best says it; or, not knowing
+										     which way is better, where it's lowest and highest. -->
+										<span class="mr-2"
+											>{best
+												? `best at ${fmt(best.value)}`
+												: `lowest at ${fmt(lowest.value)}, highest at ${fmt(highest.value)}`}
+											→</span
+										>
 									{/if}
 									<span class="text-xs tabular-nums">
 										{#each e.levels.slice(0, 4) as l, i (String(l.value))}{i

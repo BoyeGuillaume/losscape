@@ -890,7 +890,7 @@ run.log_checkpoint("ckpt/")  # at the step last logged; uploads in the backgroun
 						{:else if currentFiles === 'error'}
 							<p class="text-sm text-muted-foreground">Couldn't list its files.</p>
 						{:else}
-							<ul class="divide-y rounded-lg border text-sm">
+							<ul class="divide-y border-y text-sm">
 								{#each currentFiles as file (file.index)}
 									{@const link = fileUrl(c, file)}
 									<li class="flex min-w-0 items-center gap-3 py-1 pr-1 pl-3">

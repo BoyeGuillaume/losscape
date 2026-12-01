@@ -67,7 +67,7 @@
 	const metricHref = (key: string) => metricHrefIn(project, key);
 </script>
 
-<div class="overflow-x-auto rounded-lg border">
+<div class="overflow-x-auto border-y">
 	<table class="w-full text-sm">
 		<thead class="bg-muted text-xs text-muted-foreground">
 			<tr>

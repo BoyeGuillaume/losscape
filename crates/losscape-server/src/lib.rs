@@ -33,3 +33,4 @@ mod tar;
 pub mod testing;
 pub mod tls;
 pub mod users;
+pub mod views;

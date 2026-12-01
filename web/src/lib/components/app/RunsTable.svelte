@@ -296,7 +296,7 @@
 {/snippet}
 
 <div
-	class="overflow-auto rounded-xl border bg-card text-sm"
+	class="overflow-auto border-y text-sm"
 	style:height={`${height}px`}
 	onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
 	role="grid"

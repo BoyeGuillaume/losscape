@@ -7,6 +7,8 @@ import {
 	assignSlots,
 	bestSoFar,
 	boardColumns,
+	boardFromQuery,
+	boardQuery,
 	changeFrom,
 	chartedRuns,
 	clampLimit,
@@ -290,5 +292,32 @@ describe('board', () => {
 		expect(naturalSort('summary.val/loss', d).desc).toBe(false);
 		expect(naturalSort('created', d).desc).toBe(true);
 		expect(naturalSort('name', d).desc).toBe(false);
+	});
+});
+
+describe('a board in an address', () => {
+	const board = {
+		query: 'tag:sweep and optim.lr < 1e-3',
+		sort: { id: 'summary.val/loss', desc: false },
+		limit: 15,
+		baseline: '01a1',
+		explore: 'optim.lr',
+		columns: ['name', 'summary.val/loss']
+	};
+
+	it('goes there and back', () => {
+		const query = boardQuery(board);
+		expect(query.startsWith('?q=tag%3Asweep')).toBe(true);
+		expect(boardFromQuery(new URLSearchParams(query))).toEqual(board);
+	});
+
+	it("leaves out what isn't set", () => {
+		const plain = { ...board, query: ' ', baseline: null, explore: null, columns: null };
+		expect(boardQuery(plain)).toBe('?sort=summary.val%2Floss&desc=0&limit=15');
+	});
+
+	it('is none without a sort: that address is the shared board', () => {
+		expect(boardFromQuery(new URLSearchParams('?q=tag:x'))).toBeNull();
+		expect(boardFromQuery(new URLSearchParams('?sort=created&limit=999'))?.limit).toBe(40);
 	});
 });

@@ -1,11 +1,13 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Search from '@lucide/svelte/icons/search';
 	import Tag from '@lucide/svelte/icons/tag';
 	import { resolve } from '$app/paths';
 
 	import { apiSend } from '#lib/api/client.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { literal } from '#lib/filter-suggest.js';
 	import { withToast } from '#lib/notify.js';
 	import { tagPath } from '#lib/tags/actions.js';
@@ -40,7 +42,10 @@
 		projectTags.refresh();
 	}
 
-	function setColor(name: string, color: TagColor | null) {
+	/** The tag whose color is being picked. */
+	let picking = $state<string | null>(null);
+	function pick(name: string, color: TagColor | null) {
+		picking = null;
 		void save(name, color, projectTags.info(name)?.description ?? '');
 	}
 
@@ -81,7 +86,7 @@
 					bind:value={query}
 				/>
 			</div>
-			<ul class="divide-y rounded-lg border">
+			<ul class="divide-y border-y">
 				{#each shown as tag (tag.name)}
 					{@const current = tag.color}
 					<li
@@ -99,43 +104,67 @@
 							>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						</div>
-						<div
-							class="flex flex-wrap items-center gap-1"
-							role="radiogroup"
-							aria-label={`Color of ${tag.name}`}
+						<!-- The color: one swatch, its palette when opened. -->
+						<Popover.Root
+							bind:open={
+								() => picking === tag.name, (o) => (picking = o ? tag.name : null)
+							}
 						>
-							<button
-								role="radio"
-								aria-checked={current === null}
+							<Popover.Trigger
 								disabled={!canEdit}
-								class={[
-									'h-5 rounded-full border px-2 text-[11px] text-muted-foreground',
-									current === null && 'border-foreground text-foreground'
-								]}
-								title={`From the name (${colorFromName(tag.name)})`}
-								onclick={() => setColor(tag.name, null)}>Auto</button
+								class="flex h-8 w-fit items-center gap-2 rounded-md border px-2 text-sm hover:bg-muted disabled:opacity-60"
+								aria-label={`Color of ${tag.name}: ${current ?? `auto (${colorFromName(tag.name)})`}`}
 							>
-							{#each TAG_COLORS as color (color)}
-								<button
-									role="radio"
-									aria-checked={current === color}
-									aria-label={color}
-									title={color}
-									disabled={!canEdit}
+								<span
 									class={[
-										'flex size-5 items-center justify-center rounded-full text-white ring-offset-2 ring-offset-background',
-										SWATCH_CLASSES[color],
-										current === color && 'ring-2 ring-foreground'
+										'size-4 rounded-full',
+										SWATCH_CLASSES[
+											(current as TagColor | null) ?? colorFromName(tag.name)
+										],
+										current === null && 'opacity-60'
 									]}
-									onclick={() => setColor(tag.name, color)}
+								></span>
+								<span class="w-14 text-left capitalize">{current ?? 'Auto'}</span>
+								<ChevronDown class="size-3.5 text-muted-foreground" />
+							</Popover.Trigger>
+							<Popover.Content class="w-auto p-2" align="start">
+								<div
+									class="grid grid-cols-6 gap-1.5"
+									role="radiogroup"
+									aria-label={`Color of ${tag.name}`}
 								>
-									{#if current === color}<Check
-											class="size-3"
-											strokeWidth={3}
-										/>{/if}
-								</button>
-							{/each}
-						</div>
+									<button
+										role="radio"
+										aria-checked={current === null}
+										class={[
+											'col-span-6 mb-1 h-7 rounded-md border px-2 text-left text-xs text-muted-foreground hover:bg-muted',
+											current === null && 'border-foreground text-foreground'
+										]}
+										onclick={() => pick(tag.name, null)}
+										>Auto: from its name ({colorFromName(tag.name)})</button
+									>
+									{#each TAG_COLORS as color (color)}
+										<button
+											role="radio"
+											aria-checked={current === color}
+											aria-label={color}
+											title={color}
+											class={[
+												'flex size-7 items-center justify-center rounded-full text-white ring-offset-2 ring-offset-background',
+												SWATCH_CLASSES[color],
+												current === color && 'ring-2 ring-foreground'
+											]}
+											onclick={() => pick(tag.name, color)}
+										>
+											{#if current === color}<Check
+													class="size-3.5"
+													strokeWidth={3}
+												/>{/if}
+										</button>
+									{/each}
+								</div>
+							</Popover.Content>
+						</Popover.Root>
 						<Input
 							class="h-8"
 							placeholder="Description (optional)"

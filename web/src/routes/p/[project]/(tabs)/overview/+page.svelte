@@ -27,6 +27,8 @@
 	import EmptyCard from '#lib/components/app/EmptyCard.svelte';
 	import ErrorCard from '#lib/components/app/ErrorCard.svelte';
 	import ProjectHero from '#lib/components/app/ProjectHero.svelte';
+	import SavedViews from '#lib/components/app/SavedViews.svelte';
+	import { syncUrl } from '#lib/url-state.svelte.js';
 	import FilterHelp from '#lib/components/app/FilterHelp.svelte';
 	import FilterInput from '#lib/components/app/FilterInput.svelte';
 	import RunsTable from '#lib/components/app/RunsTable.svelte';
@@ -43,7 +45,7 @@
 	import { withMetrics, type ValueMode } from '#lib/metrics/apply.js';
 	import { isModelMetric } from '#lib/metrics/registry.js';
 	import { currentRegistry } from '#lib/metrics/store.svelte.js';
-	import { errorMessage } from '#lib/notify.js';
+	import { errorMessage, withToast } from '#lib/notify.js';
 	import { onRestored, whenConnected } from '#lib/connection.svelte.js';
 	import { isConnectionFailure } from '#lib/errors.js';
 	import { poll, type Polled } from '#lib/poll.svelte.js';
@@ -51,6 +53,8 @@
 		assignSlots,
 		bestSoFar,
 		boardColumns,
+		boardFromQuery,
+		boardQuery,
 		changeFrom,
 		chartedRuns,
 		choiceMetric,
@@ -116,15 +120,23 @@
 	const runById = $derived(new Map(all.map((r) => [r.id, r])));
 
 	// ---- The board: what it shows is edited here, and saved with the project ----
-	let query = $state(DEFAULT_BOARD.query);
-	let sort = $state({ ...DEFAULT_BOARD.sort });
-	let limit = $state(DEFAULT_BOARD.limit);
-	let baselineId = $state<string | null>(null);
-	let exploreKey = $state<string | null>(null);
-	let chosenColumns = $state<string[] | null>(null);
+	/** A board in the address (a saved view, a link): shown here only, changed here only. */
+	const fromAddress = boardFromQuery(new URLSearchParams(page.url.search));
+	const local = fromAddress !== null;
+	const start = fromAddress ?? DEFAULT_BOARD;
+	let query = $state(start.query);
+	let sort = $state({ ...start.sort });
+	let limit = $state(start.limit);
+	let baselineId = $state<string | null>(start.baseline ?? null);
+	let exploreKey = $state<string | null>(start.explore ?? null);
+	let chosenColumns = $state<string[] | null>(start.columns ?? null);
+	/** The shared board's version: what making a view the board replaces. */
+	let boardVersion = 0;
 	/** Pinned for now, not saved with the board. */
 	let pinned = $state<string[]>([]);
 	let loaded = $state(false);
+	/** The saved view shown, by name (null: the board, or a link's). */
+	let viewName = $state<string | null>(null);
 	let status = $state<SaveStatus>('idle');
 
 	const asText = (b: Board) =>
@@ -188,6 +200,12 @@
 		try {
 			const board = await apiJson<Board>(`${path}/board`);
 			if (path !== projectPath) return;
+			boardVersion = board.version ?? 0;
+			if (local) {
+				// Its own board, not the shared one.
+				loaded = true;
+				return;
+			}
 			query = board.query;
 			sort = board.sort;
 			limit = board.limit;
@@ -221,6 +239,7 @@
 	$effect(() => {
 		const leaving = () => queue?.flush(true);
 		const refresh = () => {
+			if (local) return;
 			if (queue && !queue.busy && currentText() === savedText && !typingInField())
 				void loadBoard(projectPath);
 		};
@@ -241,6 +260,43 @@
 		};
 	});
 
+	const currentBoard = (): Board => ({
+		query,
+		sort,
+		limit,
+		baseline: baselineId,
+		explore: exploreKey,
+		columns: chosenColumns
+	});
+	const BOARD_PARAMS = ['q', 'sort', 'desc', 'limit', 'base', 'explore', 'cols'];
+	syncUrl(() => {
+		if (!local) return {};
+		const params = new URLSearchParams(boardQuery(currentBoard()));
+		return Object.fromEntries(BOARD_PARAMS.map((k) => [k, params.get(k)]));
+	});
+	/** What changes the board here: editors, and anyone on a board of their own. */
+	const canChange = $derived(canEdit || local);
+
+	/** Replaces the shared board with this one, for everyone (editors). */
+	async function makeItTheBoard() {
+		const done = await withToast(
+			() =>
+				apiSend('PUT', `${projectPath}/board`, {
+					...currentBoard(),
+					version: boardVersion
+				}).then(() => true),
+			{
+				done: 'This is the board now',
+				detail: `Every member of ${project} sees it on the Overview.`,
+				failed: "Couldn't make it the board"
+			}
+		);
+		if (done) backToTheBoard();
+	}
+	function backToTheBoard() {
+		window.location.assign(page.url.pathname);
+	}
+
 	let lastValid: Node | null = null;
 	const parsed = $derived.by((): { node: Node | null; error: FilterError | null } => {
 		try {
@@ -255,7 +311,7 @@
 
 	$effect(() => {
 		const text = currentText();
-		if (!loaded || !canEdit || !queue) return;
+		if (!loaded || !canEdit || !queue || local) return;
 		if (text === savedText) {
 			if (untrack(() => status) === 'pending') queue.cancel();
 			return;
@@ -292,7 +348,7 @@
 	/** Filters the board to the runs started those days, or stops (the same ones again). */
 	function pickDays(from: string, to: string) {
 		const term = from === to ? `created:${from}` : `created:${from}..${to}`;
-		if (!canEdit) {
+		if (!canChange) {
 			// The board is the same for everyone: the run list shows those days instead.
 			/* eslint-disable svelte/no-navigation-without-resolve -- resolved, plus its query */
 			void goto(
@@ -339,7 +395,7 @@
 
 	/** Narrows the board to this tag. */
 	function addTag(tag: string) {
-		if (!canEdit) return;
+		if (!canChange) return;
 		const term = `tag:${literal(tag)}`;
 		const current = query.trim();
 		if (!current.split(/\s+/).includes(term)) query = current ? `${current} ${term}` : term;
@@ -543,23 +599,56 @@
 		<SdkQuickstart {project} />
 	</EmptyCard>
 {:else}
-	<div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+	<div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 		<h2 class="text-lg font-semibold tracking-tight">Leaderboard</h2>
-		<p class="text-sm text-muted-foreground">
-			The board shows the same runs to every member{#if canEdit}; what it shows is saved with
-				the project{/if}.
-		</p>
+		<div class="flex flex-wrap items-center gap-3">
+			{#if !local}
+				<p class="text-sm text-muted-foreground">
+					The board shows the same runs to every member{#if canEdit}; what it shows is
+						saved with the project{/if}.
+				</p>
+			{/if}
+			<SavedViews
+				{project}
+				view="overview"
+				{canEdit}
+				query={() => boardQuery(currentBoard())}
+				onCurrent={(name) => (viewName = name)}
+			/>
+		</div>
 	</div>
+	{#if local}
+		<!-- A board of its own: who sees what, and the way back. -->
+		<div
+			class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-y bg-muted/40 px-3 py-2 text-sm"
+			role="status"
+		>
+			<span>
+				Viewing <span class="font-medium">{viewName ?? 'a board from a link'}</span>:
+				changes here stay in this page; others still see the board.
+			</span>
+			<span class="ml-auto flex gap-2">
+				{#if canEdit}
+					<Button variant="outline" size="sm" class="h-7" onclick={makeItTheBoard}
+						>Make it the board</Button
+					>
+				{/if}
+				<Button variant="ghost" size="sm" class="h-7" onclick={backToTheBoard}
+					>Back to the board</Button
+				>
+			</span>
+		</div>
+	{/if}
 	<div class="mb-2 flex flex-wrap items-center gap-2">
 		<FilterInput
 			bind:value={query}
 			catalog={() => catalog}
 			invalid={!!parsed.error}
 			describedby="filter-help"
-			disabled={!canEdit}
+			disabled={!canChange}
 		/>
 		<FilterHelp />
-		<Select.Root type="single" value={sort.id} onValueChange={chooseSort} disabled={!canEdit}>
+		<Select.Root type="single" value={sort.id} onValueChange={chooseSort} disabled={!canChange}>
 			<Select.Trigger size="sm" class="w-56" aria-label="Sort by">
 				<span class="truncate">Sort: {sortLabel(sort.id, describe)}</span>
 			</Select.Trigger>
@@ -591,7 +680,7 @@
 		<Button
 			variant="outline"
 			size="icon-sm"
-			disabled={!canEdit}
+			disabled={!canChange}
 			aria-label={sort.desc ? 'Highest first' : 'Lowest first'}
 			title={sort.desc ? 'Highest first' : 'Lowest first'}
 			onclick={() => (sort = { id: sort.id, desc: !sort.desc })}
@@ -612,7 +701,7 @@
 				type="number"
 				min="1"
 				max={MAX_LIMIT}
-				disabled={!canEdit}
+				disabled={!canChange}
 				value={limit}
 				onchange={setLimit}
 			/>
@@ -681,8 +770,8 @@
 				{top.length.toLocaleString('en')} of {others.length.toLocaleString('en')}
 				{parsed.node ? 'matching' : ''} runs{#if baseline}, and the baseline{/if}{#if list?.partial}&nbsp;(loading
 					more…){/if}.
-				{#if canEdit && !baseline}Flag a run to measure the others against it.{/if}
-				{#if !canEdit}Only editors can change what the board shows.{/if}
+				{#if canChange && !baseline}Flag a run to measure the others against it.{/if}
+				{#if !canChange}Only editors can change what the board shows.{/if}
 			</span>
 			{#if shown.length > 1}
 				<Button variant="outline" size="sm" class="h-7" onclick={compareShown}>
@@ -694,7 +783,7 @@
 			<span class="inline-flex items-center gap-1 text-muted-foreground">
 				<Flag class="size-3" /> The baseline run is gone (archived or deleted).
 			</span>
-			{#if canEdit}
+			{#if canChange}
 				<Button variant="ghost" size="sm" class="h-7" onclick={() => (baselineId = null)}>
 					<X /> Forget it
 				</Button>
@@ -733,13 +822,13 @@
 		{highlight}
 		onHover={(run) => (highlight = run)}
 		{baselineId}
-		onBaseline={canEdit ? setBaseline : undefined}
+		onBaseline={canChange ? setBaseline : undefined}
 		cellNote={baseline ? cellNote : undefined}
 	/>
 	{#if shown.length === 0}
 		<p class="mt-2 text-sm text-muted-foreground">
 			No run matches.
-			{#if canEdit}
+			{#if canChange}
 				<Button variant="link" class="h-auto p-0" onclick={() => (query = '')}
 					>Clear the query</Button
 				>

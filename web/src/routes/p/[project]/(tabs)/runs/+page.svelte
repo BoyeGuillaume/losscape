@@ -17,6 +17,7 @@
 	import AbortRuns from '#lib/components/app/AbortRuns.svelte';
 	import EmptyCard from '#lib/components/app/EmptyCard.svelte';
 	import ErrorCard from '#lib/components/app/ErrorCard.svelte';
+	import SavedViews from '#lib/components/app/SavedViews.svelte';
 	import SdkQuickstart from '#lib/components/app/SdkQuickstart.svelte';
 	import ChartsPanel from '#lib/components/app/ChartsPanel.svelte';
 	import ColumnsMenu from '#lib/components/app/ColumnsMenu.svelte';
@@ -356,6 +357,7 @@
 				onSet={setColumn}
 				onReset={() => ((chosenColumns = null), (pinned = []))}
 			/>
+			<SavedViews {project} view="runs" {canEdit} />
 		</div>
 
 		<div

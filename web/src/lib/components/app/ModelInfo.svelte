@@ -256,7 +256,7 @@
 		{/if}
 	</div>
 
-	<div class="overflow-x-auto rounded-xl border bg-card text-sm" role="tree" aria-label="Modules">
+	<div class="overflow-x-auto border-y text-sm" role="tree" aria-label="Modules">
 		<div
 			class="grid min-w-[46rem] grid-cols-[minmax(0,1fr)_16rem_6rem_6rem] items-center gap-3 border-b bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground"
 		>

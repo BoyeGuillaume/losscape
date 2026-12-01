@@ -300,7 +300,7 @@
 					</form>
 				{/if}
 
-				<div class="overflow-x-auto rounded-lg border">
+				<div class="overflow-x-auto border-y">
 					<Table.Root>
 						<Table.Header>
 							<Table.Row>

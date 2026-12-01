@@ -112,6 +112,15 @@ the server drops, a banner says so, and the page catches up once it's back.
 The filter, sort, columns, grouping and chart settings are kept in the page's address: copy it
 to share the same view.
 
+### Saved views
+
+**Views**, at the end of the bar above the table, lists the project's saved views: a name for
+the page as it was (filter, sort, columns, grouping, charts), the same for every member. Pick
+one to see the runs that way; the button then shows its name.
+
+Editors save the page as it is with **Save as view…** (or **Update or save as…**, on a view):
+a view of the same name is replaced. **Delete a view** removes one. A project keeps up to 100.
+
 There's no export of the table itself; each chart saves its data as CSV (see
 [Exporting a chart](charts.md#exporting-a-chart)).
 

@@ -88,7 +88,7 @@
 				: 'No key matches.'}
 		</p>
 	{:else}
-		<div class="max-h-[32rem] overflow-auto rounded-lg border">
+		<div class="max-h-[32rem] overflow-auto border-y">
 			<table class="w-full font-mono text-xs">
 				<thead class="sticky top-0 z-10 bg-muted text-muted-foreground">
 					<tr>

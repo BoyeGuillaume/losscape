@@ -240,7 +240,16 @@ make test lint    # what CI runs; server integration tests need make dev-db
 make deploy-test  # a fresh deployment in Docker, a restart, check nothing is lost
 make bench        # ingest throughput against a running server
 make crash-test   # SIGKILL the server mid-load, check nothing is lost
+make ui-test      # the web UI in a browser (Playwright) against a running server
+make demo-data    # two realistic demo projects, dated over past weeks (dev servers only)
 ```
+
+`make ui-test` needs `LOSSCAPE_TEST_SERVER`, `LOSSCAPE_API_KEY` and `LOSSCAPE_TEST_PASSWORD`
+(the key's account, `LOSSCAPE_TEST_USERNAME` if not `admin`); it makes a project of its own and
+deletes it. `make demo-data` signs in (`LOSSCAPE_PASSWORD`, or asked) and makes
+`imagenet-long-run` and `llm-pretrain-study`: dozens of runs with long, noisy, diverging and
+crashed ones, models, consoles, system metrics and checkpoints. `ONLY=llm`, `PREFIX=demo-`
+and `REPLACE=1` change what and where.
 
 The code is laid out like this:
 

@@ -311,7 +311,7 @@
 			</form>
 
 			{#if keys.data?.length}
-				<div class="overflow-x-auto rounded-lg border">
+				<div class="overflow-x-auto border-y">
 					<Table.Root>
 						<Table.Header>
 							<Table.Row>

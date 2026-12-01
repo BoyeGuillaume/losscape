@@ -80,11 +80,22 @@ Ticked runs can be compared, or **Compare these N** compares the ones the board 
 [Comparing runs](compare.md)). If two people change the board at once, the second is told,
 and sees the first one's version.
 
+### Views of the board
+
+**Views**, beside the Leaderboard's heading, lists boards saved under a name: what runs they
+list, sorted how, how many, the baseline, Explore's setting and the columns. Editors save the
+board as it is with **Save as view…**.
+
+Opening a view shows its board to you, without changing the board everyone sees: a bar says
+which view it is. Change it as you like (anyone can: it's only your page), then **Back to the
+board**; editors can also **Make it the board**, for everyone. A view's board is in the page's
+address, so a link to it shows the same board to whoever opens it.
+
 ## Tags
 
 The **Tags** tab lists the project's tags, with how many runs have each: click that number to
-see the runs. Editors set each tag's color, **Auto** (one that follows from its name) or one of ten,
-and a description, shown when hovering the tag anywhere in the project. Tags themselves are
+see the runs. Editors set each tag's color with its swatch, **Auto** (one that follows from its
+name) or one of ten, and a description, shown when hovering the tag anywhere in the project. Tags themselves are
 added to runs on the Runs tab, on a run's page, or from the SDK: see
 [Tags](runs.md#tags).
 

@@ -1,7 +1,7 @@
 COMPOSE := docker compose -f deploy/docker-compose.dev.yml
 PY := cd sdk/python && uv run
 
-.PHONY: help dev-db dev-db-down dev-server dev-web build test test-s3 lint fmt bench crash-test up down deploy-test wheel notices server-notices bump
+.PHONY: help dev-db dev-db-down dev-server dev-web build test test-s3 lint fmt bench crash-test up down deploy-test wheel notices server-notices bump demo-data ui-test
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -28,6 +28,10 @@ test: ## Run all tests
 	$(PY) pytest
 	cd web && npm test
 
+ui-test: ## The web UI in a browser against a running server (see sdk/python/tests/test_ui.py)
+	cd sdk/python && uv run --with playwright==1.56.0 playwright install chromium
+	cd sdk/python && uv run --with playwright==1.56.0 pytest tests/test_ui.py -v
+
 test-s3: ## Checkpoint tests against S3 (a local mock, moto, via uvx)
 	python3 scripts/test_s3.py
 
@@ -43,6 +47,10 @@ fmt: ## Format everything
 	cargo fmt --all
 	$(PY) ruff format . ../../scripts
 	$(PY) ruff check --fix . ../../scripts
+
+demo-data: ## Two realistic demo projects on a running dev server: make demo-data [ONLY=llm]
+	cd sdk/python && uv run --with numpy --with blake3 --with 'psycopg[binary]' --with grpcio-tools \
+		python ../../scripts/demo_data.py $(if $(ONLY),--only $(ONLY)) $(if $(PREFIX),--prefix $(PREFIX)) $(if $(REPLACE),--replace)
 
 bench: ## Ingest benchmark against a running server (make dev-server)
 	cargo run --release -p losscape-loadgen -- --runs 32 --metrics 32 --steps 20000

@@ -409,3 +409,34 @@ export function explorePlot(runs: RunSummary[], metric: string, explore: Explore
 		dots: rows.map((r) => dot(r.run, r.value as number, r.y))
 	};
 }
+
+// ---- A board in an address: an Overview's view of its own (saved views, links) ----
+
+/** A board as address parameters: `?q=…&sort=…&desc=1&limit=…` (and its baseline, Explore
+ * key and columns when set). `sort` marks it: an address without one is the shared board. */
+export function boardQuery(b: Board): string {
+	const params = new URLSearchParams();
+	if (b.query.trim()) params.set('q', b.query.trim());
+	params.set('sort', b.sort.id);
+	params.set('desc', b.sort.desc ? '1' : '0');
+	params.set('limit', String(b.limit));
+	if (b.baseline) params.set('base', b.baseline);
+	if (b.explore) params.set('explore', b.explore);
+	if (b.columns) params.set('cols', b.columns.join(','));
+	return `?${params}`;
+}
+
+/** The board an address describes, or null when it has none (no `sort`). */
+export function boardFromQuery(params: URLSearchParams): Board | null {
+	const sort = params.get('sort');
+	if (!sort) return null;
+	const limit = Number(params.get('limit'));
+	return {
+		query: params.get('q') ?? '',
+		sort: { id: sort, desc: params.get('desc') !== '0' },
+		limit: clampLimit(Number.isFinite(limit) && limit > 0 ? limit : DEFAULT_BOARD.limit),
+		baseline: params.get('base') || null,
+		explore: params.get('explore') || null,
+		columns: params.get('cols')?.split(',').filter(Boolean) ?? null
+	};
+}

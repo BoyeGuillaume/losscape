@@ -22,7 +22,7 @@ use crate::read::UiError;
 use crate::state::AppState;
 use crate::{
     auth, board, channels, checkpoints, history, ingest, links, live, metric_defs, notifications,
-    project_requests, projects, read, runs, search, tags, users,
+    project_requests, projects, read, runs, search, tags, users, views,
 };
 
 /// Between two parts of a request's body. Responses have no such limit: live streams never end.
@@ -80,6 +80,11 @@ pub fn router(state: AppState, max_body_bytes: usize, web_dir: Option<&Path>) ->
         )
         .route("/projects/{project}/transfer", post(members::transfer))
         .route("/projects/{project}/board", get(board::get).put(board::put))
+        .route(
+            "/projects/{project}/views",
+            get(views::list).post(views::save),
+        )
+        .route("/projects/{project}/views/{view}", delete(views::delete))
         .route(
             "/projects/{project}/metric-definitions",
             get(metric_defs::list).put(metric_defs::replace),

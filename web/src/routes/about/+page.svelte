@@ -146,7 +146,7 @@
 					interface.
 				</p>
 			{:else}
-				<div class="max-h-[32rem] overflow-auto rounded-lg border">
+				<div class="max-h-[32rem] overflow-auto border-y">
 					<table class="w-full table-fixed text-sm">
 						<thead class="sticky top-0 bg-muted text-xs text-muted-foreground">
 							<tr class="text-left">

@@ -91,7 +91,7 @@
 				bind:value={query}
 			/>
 			{#if shown.length}
-				<div class="overflow-x-auto rounded-lg border">
+				<div class="overflow-x-auto border-y">
 					<Table.Root>
 						<Table.Header>
 							<Table.Row>

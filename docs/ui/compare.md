@@ -94,7 +94,8 @@ strongest first, a row each:
   value, in a straight line or not. When the metric doesn't go one way (a learning rate, best
   in the middle), and some values were run more than once, it's also how far apart the values'
   results are against the spread of runs at one value: the score is the higher of the two,
-  and the row says where it's best instead of which way it goes. For other values (an optimizer's name, say), it's how far
+  and the row says where it's best instead of which way it goes (where it's lowest and
+  highest, without a better direction set for the metric). For other values (an optimizer's name, say), it's how far
   apart their results are against all the spread.
 - **The setting**. Settings always changed together (a learning rate and its warmup, say) are
   one row, marked **together**: nothing in these runs can tell their effects apart.
