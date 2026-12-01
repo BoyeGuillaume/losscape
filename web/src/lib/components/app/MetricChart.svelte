@@ -50,6 +50,7 @@
 	} from '#lib/appearance.svelte.js';
 	import { crossing } from '#lib/charts/crossing.js';
 	import { cursor, moveCursor } from '#lib/charts/cursor.svelte.js';
+	import { sharedLevels, type LineSpan } from '#lib/charts/levels.js';
 	import { nearestMarker, type ChartMarker } from '#lib/charts/markers.js';
 	import { nav } from '#lib/nav.svelte.js';
 	import { notifyError } from '#lib/notify.js';
@@ -221,11 +222,17 @@
 	});
 
 	/** x of each bucket for the current x-axis; null where unknown. */
-	function xValues(run: ChartRun, s: SeriesPoints, from: number, to: number): (number | null)[] {
+	function xValues(
+		run: ChartRun,
+		s: SeriesPoints,
+		from: number,
+		to: number,
+		level?: number
+	): (number | null)[] {
 		const key = xMetric(settings.x);
 		if (key) {
-			// Same steps and width, so the same buckets: pair them by position.
-			const other = source.points(run.id, key, from, to, width);
+			// Same steps and bucket size, so the same buckets: pair them by position.
+			const other = source.points(run.id, key, from, to, width, level);
 			if (!other) return s.x.map(() => null);
 			const byStep = new Map(other.x.map((x, i) => [x, other.mean[i]]));
 			return s.x.map((x) => byStep.get(x) ?? null);
@@ -263,6 +270,30 @@
 		];
 	}
 
+	/** Each line's bucket size, the same averaging for all (lib/charts/levels.ts). */
+	function bucketLevels(
+		windows: { series: ChartSeries; runs: ChartRun[]; window: [number, number] }[]
+	): Map<string, number> {
+		const alongTime = settings.x === 'time' || settings.x === 'relative';
+		const spans = windows.map(({ series: s, runs, window }): LineSpan => {
+			if (!alongTime) return { id: s.id, window };
+			// Where it is on the time axis, from its coarse points (loaded anyway).
+			const base = source.points(runs[0].id, metric, window[0], window[1], width);
+			const xs = base
+				? xValues(runs[0], base, window[0], window[1]).filter(
+						(v): v is number => v !== null && Number.isFinite(v)
+					)
+				: [];
+			return { id: s.id, window, x: xs.length ? [Math.min(...xs), Math.max(...xs)] : null };
+		});
+		return sharedLevels(
+			spans,
+			width,
+			alongTime,
+			settings.x === 'step' || alongTime ? view : null
+		);
+	}
+
 	const drawn = $derived.by(() => {
 		void tileStore.version; // recompute when tiles load or live points arrive
 		if (!visible || width === 0) return null;
@@ -277,18 +308,24 @@
 		let complete = true;
 		// Looked at before anything is left out: a log scale depends on it.
 		let negative = false;
+		// Each series' steps to load (one range for all runs of a group: same buckets, so
+		// they line up).
+		const windows: { series: ChartSeries; runs: ChartRun[]; window: [number, number] }[] = [];
 		for (const s of series) {
 			const runs = s.runs.filter((r) => source.extentOf(r.id, metric));
 			if (!runs.length) continue;
-			// One step range for all runs of a group: same buckets, so they line up.
 			let [lo, hi] = [Infinity, -Infinity];
 			for (const r of runs) {
 				const e = source.extentOf(r.id, metric)!;
 				[lo, hi] = [Math.min(lo, e.min), Math.max(hi, e.max)];
 			}
 			const window = stepWindow(runs[0], [lo, Math.max(hi, lo + 1)]);
-			if (!window) continue;
+			if (window) windows.push({ series: s, runs, window });
+		}
+		const levels = bucketLevels(windows);
 
+		for (const { series: s, runs, window } of windows) {
+			const level = levels.get(s.id);
 			// Per step bucket: each run's x, smoothed and raw value, and bucket range.
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this computation
 			const buckets = new Map<
@@ -296,10 +333,10 @@
 				{ x: number[]; y: number[]; raw: number[]; lo: number; hi: number; n: number }
 			>();
 			for (const r of runs) {
-				const p = source.points(r.id, metric, window[0], window[1], width);
+				const p = source.points(r.id, metric, window[0], window[1], width, level);
 				if (!p) continue;
 				complete &&= p.complete;
-				const xs = xValues(r, p, window[0], window[1]);
+				const xs = xValues(r, p, window[0], window[1], level);
 				const ys = smooth(p.mean, p.n, settings.smoothing);
 				for (let i = 0; i < xs.length; i++) {
 					const x = xs[i];

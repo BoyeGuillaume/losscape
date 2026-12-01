@@ -424,15 +424,18 @@ onRestored(() => tileStore.retry());
 /**
  * Points of one metric for steps `from..=to` drawn `widthPx` wide: bucket means plus the
  * min/max band. Requests what's missing; meanwhile fills gaps from coarser cached tiles.
+ * `level`, when given, is the bucket size to use (a chart's, for all its lines alike) rather
+ * than the one the range and width call for.
  */
 export function seriesInRange(
 	run: string,
 	key: string,
 	from: number,
 	to: number,
-	widthPx: number
+	widthPx: number,
+	fixedLevel?: number
 ): SeriesPoints {
-	const level = levelFor(to - from + 1, widthPx);
+	const level = fixedLevel ?? levelFor(to - from + 1, widthPx);
 	const span = tileSpan(level);
 	const first = Math.floor(from / span);
 	const last = Math.floor(to / span);

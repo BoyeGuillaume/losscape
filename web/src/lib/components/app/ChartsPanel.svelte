@@ -208,8 +208,11 @@
 			? source.keys(true).filter((key) => key === only)
 			: source
 					.keys()
+					// System metrics have their own panel, except on a board of important ones.
 					.filter((key) =>
-						prefix ? key.startsWith(prefix) : !key.startsWith(SYSTEM_PREFIX)
+						prefix
+							? key.startsWith(prefix)
+							: importantOnly || !key.startsWith(SYSTEM_PREFIX)
 					)
 					// Flat lines, on every run: charted only if asked for.
 					.filter((key) => !isModelMetric(key) || registry.describe(key).important)
@@ -243,6 +246,14 @@
 	});
 
 	let collapsed = $state<Record<string, boolean>>({});
+
+	/** A chart's own settings. System metrics among others go along each run's time unless
+	 * told otherwise: their steps are clock seconds, which no other metric's steps match. */
+	const overrideOf = (key: string): ChartOverride | undefined =>
+		overrides[key] ??
+		(!prefix && key.startsWith(SYSTEM_PREFIX) && settings.x === 'step'
+			? { x: 'relative' }
+			: undefined);
 
 	const shownKeys = $derived(
 		keys.filter((key) => metricMatch(prefix ? key.slice(prefix.length) : key))
@@ -289,7 +300,7 @@
 				title={only}
 				{source}
 				{settings}
-				override={overrides[only]}
+				override={overrideOf(only)}
 				onOverride={(o) => setOverride(only, o)}
 				{xOptions}
 				{markers}
@@ -449,7 +460,7 @@
 							{selectedMarker}
 							{onMarker}
 							{settings}
-							override={overrides[key]}
+							override={overrideOf(key)}
 							onOverride={(o) => setOverride(key, o)}
 							{xOptions}
 							bind:view

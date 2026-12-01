@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SystemCharts from '#lib/components/app/SystemCharts.svelte';
 	import { moveIn, ordered as inOrder } from '#lib/column-order.svelte.js';
 	import GitCompareArrows from '@lucide/svelte/icons/git-compare-arrows';
 	import { page } from '$app/state';
@@ -63,6 +64,8 @@
 	const colors = $derived(
 		new Map(compared.map((r, i): [string, string] => [r.id, `var(--chart-${(i % 8) + 1})`]))
 	);
+	/** The system metrics' section, open or not. */
+	let systemOpen = $state(param('sys') === '1');
 	/** The metric columns in the order chosen (in the address, like the rest of the view). */
 	let metricOrder = $state<string[] | null>(param('mcols')?.split(',').filter(Boolean) ?? null);
 	const metrics = $derived(inOrder(compareMetrics(compared, registry), metricOrder));
@@ -70,7 +73,8 @@
 	syncUrl(() => ({
 		runs: selection.size && selection.size <= MAX_COMPARED ? selection.ids.join(',') : null,
 		ref: reference && reference !== compared[0] ? shortId(reference.id) : null,
-		mcols: metricOrder?.join(',') ?? null
+		mcols: metricOrder?.join(',') ?? null,
+		sys: systemOpen ? '1' : null
 	}));
 
 	// ---- Charts ----
@@ -192,5 +196,13 @@
 				onRunState={() => list?.refresh()}
 			/>
 		</section>
+
+		<SystemCharts
+			{project}
+			{series}
+			running={compared.filter((r) => r.state === 'running').map((r) => r.id)}
+			renames={(id) => runById.get(id)}
+			bind:open={systemOpen}
+		/>
 	{/if}
 </div>

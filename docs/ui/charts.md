@@ -17,7 +17,11 @@ marked **ƒ**.
 
 Hover a chart to read the values at that step, in every line: the other charts mark the same
 step. Lines are drawn from points downsampled to the chart's width; where several steps fall
-together, the **range band** shows their lowest and highest values.
+together, the **range band** shows their lowest and highest values. Every line of a chart is
+averaged the same way, whatever its run's length: on a step axis, each point stands for the
+same number of steps in every run; on a time axis, each run has as many points per pixel as the
+others. A short run doesn't look noisier than a long one just for being short. Zooming in
+brings back the detail.
 
 ### The bar above the charts
 

@@ -37,9 +37,10 @@ function scaledSeries(
 	scale: number,
 	from: number,
 	to: number,
-	width: number
+	width: number,
+	level?: number
 ): SeriesPoints {
-	const s = seriesInRange(run, raw, from, to, width);
+	const s = seriesInRange(run, raw, from, to, width, level);
 	if (scale === 1) return s;
 	const times = (v: number | null) => (v === null ? null : v * scale);
 	const [min, max] = scale < 0 ? [s.max, s.min] : [s.min, s.max];
@@ -59,10 +60,11 @@ function withNeighbors(
 	to: number,
 	width: number,
 	extent: Extent | undefined,
-	s: SeriesPoints
+	s: SeriesPoints,
+	level?: number
 ): SeriesPoints {
 	if (!s.complete || !extent) return s;
-	const span = tileSpan(levelFor(to - from + 1, width));
+	const span = tileSpan(level ?? levelFor(to - from + 1, width));
 	const before =
 		extent.min < from && !(s.x.length && s.x[0] < from)
 			? tileStore.neighbor(run, raw, Math.floor(from / span) * span, 'before')
@@ -157,13 +159,25 @@ export class MetricSource {
 		return out && out.max >= out.min ? out : undefined;
 	}
 
-	/** Downsampled points of a run's metric over steps `from..=to`, or null if it has none. */
-	points(run: string, key: string, from: number, to: number, width: number): SeriesPoints | null {
+	/**
+	 * Downsampled points of a run's metric over steps `from..=to`, or null if it has none. With
+	 * `level`, buckets of that size (a chart's, the same for all its lines); without, the size
+	 * the range and `width` call for.
+	 */
+	points(
+		run: string,
+		key: string,
+		from: number,
+		to: number,
+		width: number,
+		level?: number
+	): SeriesPoints | null {
 		const r = this.resolve(run, key);
 		if (!r) return null;
 		if (r.kind === 'key') {
-			const s = scaledSeries(run, r.raw, r.scale, from, to, width);
-			return withNeighbors(run, r.raw, r.scale, from, to, width, this.extent(run, r.raw), s);
+			const s = scaledSeries(run, r.raw, r.scale, from, to, width, level);
+			const extent = this.extent(run, r.raw);
+			return withNeighbors(run, r.raw, r.scale, from, to, width, extent, s, level);
 		}
 		// A formula, bucket by bucket: the same steps and width give the same buckets.
 		const along = this.stepping(r);
@@ -187,7 +201,7 @@ export class MetricSource {
 		const inputs = [...along]
 			.filter(([ref]) => !constants.has(ref))
 			.map(([ref, { raw, scale }]) => {
-				const s = scaledSeries(run, raw, scale, from, to, width);
+				const s = scaledSeries(run, raw, scale, from, to, width, level);
 				return { ref, s, at: new Map(s.x.map((x, i) => [x, i])) };
 			});
 		const [first] = inputs;
