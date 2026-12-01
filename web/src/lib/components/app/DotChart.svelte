@@ -183,7 +183,9 @@
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the page -->
 			<a class="hover:underline" {href} onclick={rememberWayBack}>{meta.label || metric}</a>
 		</h3>
-		{#if note}<span class="ml-auto shrink-0 text-xs text-muted-foreground">{note}</span>{/if}
+		{#if note}<span class="ml-auto min-w-0 truncate text-xs text-muted-foreground" title={note}
+				>{note}</span
+			>{/if}
 	</header>
 	<div class={['w-full', CHART_SIZES[appearance.current.chartSize].height]}>
 		{#if dots.length}

@@ -148,7 +148,8 @@ export function naturalSort(id: string, describe: Describe): BoardSort {
 
 // ---- Config that tells these runs apart ----
 
-const SEED = /(^|[._/-])seed$/i;
+/** Config keys that only set a run's randomness: repeats, not settings. */
+export const SEED = /(^|[._/-])seed$/i;
 const MAX_CATEGORIES = 12;
 const SCAN = 2_000;
 

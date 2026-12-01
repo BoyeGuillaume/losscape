@@ -1,7 +1,9 @@
 <script lang="ts">
-	import SystemCharts from '#lib/components/app/SystemCharts.svelte';
 	import { moveIn, ordered as inOrder } from '#lib/column-order.svelte.js';
+	import Cpu from '@lucide/svelte/icons/cpu';
 	import GitCompareArrows from '@lucide/svelte/icons/git-compare-arrows';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 
 	import type { RunSummary } from '#lib/api/types.js';
@@ -11,6 +13,8 @@
 		type ChartSettings
 	} from '#lib/charts/settings.js';
 	import ChartsPanel from '#lib/components/app/ChartsPanel.svelte';
+	import CompareEffects from '#lib/components/app/CompareEffects.svelte';
+	import UnderlineTabs from '#lib/components/app/UnderlineTabs.svelte';
 	import CompareMetricsTable from '#lib/components/app/CompareMetricsTable.svelte';
 	import ComparePicker from '#lib/components/app/ComparePicker.svelte';
 	import ConfigDiff from '#lib/components/app/ConfigDiff.svelte';
@@ -63,8 +67,15 @@
 	const colors = $derived(
 		new Map(compared.map((r, i): [string, string] => [r.id, `var(--chart-${(i % 8) + 1})`]))
 	);
-	/** The system metrics' section, open or not. */
-	let systemOpen = $state(param('sys') === '1');
+	/** What's shown of them: side by side, the settings' effects, or their machines. */
+	const VIEWS = [
+		{ id: 'side', label: 'Side by side' },
+		{ id: 'effects', label: 'Effects' },
+		{ id: 'system', label: 'System' }
+	];
+	let compareView = $state(VIEWS.some((v) => v.id === param('view')) ? param('view')! : 'side');
+	/** The metric the Effects view looks at (null: the first important one). */
+	let effectsMetric = $state<string | null>(param('metric'));
 	/** The metric columns in the order chosen (in the address, like the rest of the view). */
 	let metricOrder = $state<string[] | null>(param('mcols')?.split(',').filter(Boolean) ?? null);
 	const metrics = $derived(inOrder(compareMetrics(compared, registry), metricOrder));
@@ -73,7 +84,8 @@
 		runs: selection.size && selection.size <= MAX_COMPARED ? selection.ids.join(',') : null,
 		ref: reference && reference !== compared[0] ? shortId(reference.id) : null,
 		mcols: metricOrder?.join(',') ?? null,
-		sys: systemOpen ? '1' : null
+		view: compareView === 'side' ? null : compareView,
+		metric: compareView === 'effects' ? effectsMetric : null
 	}));
 
 	// ---- Charts ----
@@ -89,6 +101,13 @@
 	let metricFilter = $state('');
 	let view = $state<[number, number] | null>(null);
 	let overrides = $state({});
+	// System metrics: against each run's time, settings of their own.
+	let systemSettings = $state<ChartSettings>({ ...DEFAULT_SETTINGS, x: 'relative' });
+	let systemFilter = $state('');
+	let systemView = $state<[number, number] | null>(null);
+	let systemOverrides = $state({});
+	const openRun = (id: string) =>
+		goto(resolve('/p/[project]/r/[run]', { project, run: shortId(id) }));
 	const runById = $derived(new Map(all.map((r) => [r.id, r])));
 </script>
 
@@ -139,69 +158,109 @@
 			{/snippet}
 		</EmptyCard>
 	{:else if compared.length}
-		<section class="section">
-			<header class="section-head">
-				<h2 class="section-title">Metrics</h2>
-				<div class="section-description">
-					{metrics.some((k) => registry.describe(k).important)
-						? 'The important metrics'
-						: 'The metrics most of these runs logged (mark some as important in the Metrics tab to choose)'}:
-					★ marks the best value, and the difference to the reference is below each value.
-				</div>
-			</header>
-			<div>
-				{#if metrics.length}
-					<CompareMetricsTable
-						{project}
-						runs={ordered}
-						{metrics}
-						reference={reference?.id ?? null}
-						{colors}
-						onMove={(key, target, after) =>
-							(metricOrder = moveIn(metrics, key, target, after))}
-					/>
-				{:else}
-					<p class="text-sm text-muted-foreground">
-						These runs have no summary values yet.
-					</p>
-				{/if}
-			</div>
-		</section>
-
-		<section class="section">
-			<header class="section-head">
-				<h2 class="section-title">Config</h2>
-				<div class="section-description">
-					Each run's config, key by key, next to the reference's.
-				</div>
-			</header>
-			<div>
-				<ConfigDiff runs={ordered} reference={reference?.id ?? null} {colors} />
-			</div>
-		</section>
-
-		<section class="grid gap-3">
-			<h2 class="text-lg font-semibold">Charts</h2>
-			<ChartsPanel
-				{project}
-				{series}
-				running={compared.filter((r) => r.state === 'running').map((r) => r.id)}
-				bind:settings
-				bind:metricFilter
-				bind:view
-				bind:overrides
-				renames={(id) => runById.get(id)}
-				summaryOf={(id) => runById.get(id)?.summary}
-				onRunState={() => list?.refresh()}
-			/>
-		</section>
-
-		<SystemCharts
-			{project}
-			{series}
-			running={compared.filter((r) => r.state === 'running').map((r) => r.id)}
-			renames={(id) => runById.get(id)}
-			bind:open={systemOpen}
+		<UnderlineTabs
+			label="View"
+			items={VIEWS}
+			current={compareView}
+			onSelect={(id) => (compareView = id)}
 		/>
+		{#if compareView === 'effects'}<div
+				role="tabpanel"
+				id="panel-effects"
+				aria-labelledby="tab-effects"
+			>
+				<CompareEffects
+					{project}
+					runs={compared}
+					{colors}
+					bind:metric={effectsMetric}
+					onOpen={openRun}
+					onKeep={(ids) => selection.replace(ids.map(shortId))}
+				/>
+			</div>{:else if compareView === 'system'}<div
+				role="tabpanel"
+				id="panel-system"
+				aria-labelledby="tab-system"
+			>
+				<ChartsPanel
+					{project}
+					prefix="system/"
+					{series}
+					running={compared.filter((r) => r.state === 'running').map((r) => r.id)}
+					bind:settings={systemSettings}
+					bind:metricFilter={systemFilter}
+					bind:view={systemView}
+					bind:overrides={systemOverrides}
+					renames={(id) => runById.get(id)}
+					empty={{
+						icon: Cpu,
+						title: 'No system metrics',
+						text: 'These runs recorded none: they ran with `system_metrics=False` (or `LOSSCAPE_SYSTEM_METRICS=0`), or ended before the first sample.'
+					}}
+				/>
+			</div>{:else}<div
+				role="tabpanel"
+				id="panel-side"
+				aria-labelledby="tab-side"
+				class="grid gap-6"
+			>
+				<section class="section">
+					<header class="section-head">
+						<h2 class="section-title">Metrics</h2>
+						<div class="section-description">
+							{metrics.some((k) => registry.describe(k).important)
+								? 'The important metrics'
+								: 'The metrics most of these runs logged (mark some as important in the Metrics tab to choose)'}:
+							★ marks the best value, and the difference to the reference is below
+							each value.
+						</div>
+					</header>
+					<div>
+						{#if metrics.length}
+							<CompareMetricsTable
+								{project}
+								runs={ordered}
+								{metrics}
+								reference={reference?.id ?? null}
+								{colors}
+								onMove={(key, target, after) =>
+									(metricOrder = moveIn(metrics, key, target, after))}
+							/>
+						{:else}
+							<p class="text-sm text-muted-foreground">
+								These runs have no summary values yet.
+							</p>
+						{/if}
+					</div>
+				</section>
+
+				<section class="section">
+					<header class="section-head">
+						<h2 class="section-title">Config</h2>
+						<div class="section-description">
+							Each run's config, key by key, next to the reference's.
+						</div>
+					</header>
+					<div>
+						<ConfigDiff runs={ordered} reference={reference?.id ?? null} {colors} />
+					</div>
+				</section>
+
+				<section class="grid gap-3">
+					<h2 class="text-lg font-semibold">Charts</h2>
+					<ChartsPanel
+						{project}
+						{series}
+						running={compared.filter((r) => r.state === 'running').map((r) => r.id)}
+						bind:settings
+						bind:metricFilter
+						bind:view
+						bind:overrides
+						renames={(id) => runById.get(id)}
+						summaryOf={(id) => runById.get(id)?.summary}
+						onRunState={() => list?.refresh()}
+					/>
+				</section>
+			</div>{/if}
 	{/if}
 </div>
