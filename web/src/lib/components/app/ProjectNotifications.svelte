@@ -4,7 +4,6 @@
 	import { resolve } from '$app/paths';
 
 	import { apiJson, apiSend } from '#lib/api/client.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
 	import { notifyError } from '#lib/notify.js';
@@ -41,21 +40,21 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title>Notifications</Card.Title>
+<section class="section split">
+	<header class="section-head">
+		<h2 class="section-title">Notifications</h2>
 		<!-- Its link: resolved, plus a section of the page. -->
 		<!-- eslint-disable svelte/no-navigation-without-resolve -->
-		<Card.Description>
+		<div class="section-description">
 			Which of this project's runs you hear about: your choice only. Where (email, a
 			webhook...) is in your <a
 				class="font-medium text-foreground underline underline-offset-4"
 				href={`${resolve('/settings')}#notifications`}>account settings</a
 			>.
-		</Card.Description>
+		</div>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
-	</Card.Header>
-	<Card.Content>
+	</header>
+	<div>
 		<RadioGroup.Root
 			value={level ?? ''}
 			onValueChange={choose}
@@ -72,5 +71,5 @@
 				</div>
 			{/each}
 		</RadioGroup.Root>
-	</Card.Content>
-</Card.Root>
+	</div>
+</section>

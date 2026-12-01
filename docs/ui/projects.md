@@ -10,8 +10,13 @@ projects are created here, in the web interface, so that a typo doesn't start a 
 shows how many of its runs are running now, and its activity over the last six months, as a
 calendar: a square per day, a column per week (today last), darker the more runs started that
 day. Hover a day to see how many. A project without runs shows how to start one.
-Below: your role, how many runs it has and when it was last active. The sidebar lists them too. Open a project and it
-shows its tabs: **Overview**, **Runs**, **Compare**, **Metrics**, **Tags** and **Settings**.
+Below: your role, how many runs it has and when it was last active. The sidebar lists them too.
+
+Inside a project, the sidebar is the project's: its name at the top (click it to switch to
+another project, or go back to all of them), then its parts: **Overview**, **Runs**,
+**Compare**, **Metrics**, **Tags** and **Settings**, with how many runs it has and how many
+are picked to compare. Under them, its latest runs, a dot for each one's state: click one to
+open it.
 
 To find a project or a run by name from anywhere, use [search](search.md).
 
@@ -35,8 +40,18 @@ The server's operator decides who creates projects (see
 
 ## The Overview board
 
-A project opens on its **Overview**: a board of its best runs, the same for every member. What
-it shows is saved with the project: editors and owners change it, the others read it.
+A project opens on its **Overview**. At the top, the project at a glance: your role, when it
+was created and when its last run started, then a strip with each part of the project and
+what's in it (runs, and how many are running or failed this week; runs picked to compare;
+metrics, and how many are important; tags): click one to go there. Under it, a calendar of
+the runs started each day over six months. Click a day to show only the runs started that day
+on the board (it adds `created:` and the day to its filter); click it again to show them all.
+Drag across days to show the runs of all of them (`created:2026-11-10..2026-11-18`), or
+shift-click a day to stretch the picked days up to it. For members who can't change the
+board, it opens the Runs tab filtered to those days.
+
+Below, the **Leaderboard**: a board of its best runs, the same for every member. What it shows
+is saved with the project: editors and owners change it, the others read it.
 
 At the top, which runs it lists:
 

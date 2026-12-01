@@ -10,7 +10,6 @@
 
 	import { apiJson } from '#lib/api/client.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { detectFamilies } from '#lib/metrics/families.js';
@@ -180,15 +179,15 @@
 </script>
 
 <div class="grid gap-6">
-	<Card.Root>
-		<Card.Header>
-			<Card.Title>Metrics</Card.Title>
-			<Card.Description>
+	<section class="section">
+		<header class="section-head">
+			<h2 class="section-title">Logged and computed</h2>
+			<div class="section-description">
 				Logged and computed (ƒ) metrics. ★ Important ones are charted first and are default
 				columns; hidden ones are left out of charts. Click a metric, or a group, to see and
 				set how it shows.
-			</Card.Description>
-			<Card.Action class="flex items-center gap-3">
+			</div>
+			<div data-slot="section-action">
 				<span class="text-xs text-muted-foreground" aria-live="polite">
 					{projectMetrics.status === 'waiting'
 						? 'Will save when back'
@@ -203,9 +202,9 @@
 						<Plus /> Computed metric
 					</Button>
 				{/if}
-			</Card.Action>
-		</Card.Header>
-		<Card.Content class="grid gap-3">
+			</div>
+		</header>
+		<div class="grid gap-3">
 			<div class="flex flex-wrap items-center gap-2">
 				<div class="relative w-full sm:w-72">
 					<Search
@@ -354,20 +353,20 @@
 					</p>
 				{/each}
 			</div>
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</section>
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title>Families</Card.Title>
-			<Card.Description>
+	<section class="section">
+		<header class="section-head">
+			<h2 class="section-title">Families</h2>
+			<div class="section-description">
 				Metrics that differ by a number in their name (<span class="font-mono"
 					>val/pck-4, val/pck-8, …</span
 				>) can be charted together: in one chart over the steps (a line each for one run,
 				their mean and range per run for several), or each run's value against the number.
-			</Card.Description>
-		</Card.Header>
-		<Card.Content>
+			</div>
+		</header>
+		<div>
 			{#if candidates.length === 0}
 				<p class="text-sm text-muted-foreground">
 					None found: a family needs at least three metrics named like <span
@@ -418,6 +417,6 @@
 					{/each}
 				</ul>
 			{/if}
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</section>
 </div>

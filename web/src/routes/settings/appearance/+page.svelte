@@ -230,34 +230,34 @@
 {/snippet}
 
 <div class="grid gap-6">
-	<div
-		class="flex flex-col gap-3 rounded-xl border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
-	>
-		<div class="text-sm">
-			<p class="font-medium">
+	<section class="section split">
+		<header class="section-head">
+			<h2 class="section-title">
 				{scope === 'account' ? 'For your account' : 'For this browser only'}
-			</p>
-			<p class="text-xs text-muted-foreground">
+			</h2>
+			<div class="section-description">
 				{scope === 'account'
 					? 'Follows you to every browser you sign in from.'
 					: 'Wins over your account here: for a small laptop screen, say.'}
-			</p>
+			</div>
+		</header>
+		<div>
+			<ToggleGroup.Root
+				type="single"
+				variant="outline"
+				value={scope}
+				onValueChange={(v) => v && (scope = v as typeof scope)}
+				aria-label="Settings for"
+			>
+				<ToggleGroup.Item value="account"><UserRound /> Your account</ToggleGroup.Item>
+				<ToggleGroup.Item value="browser"><Monitor /> This browser</ToggleGroup.Item>
+			</ToggleGroup.Root>
 		</div>
-		<ToggleGroup.Root
-			type="single"
-			variant="outline"
-			value={scope}
-			onValueChange={(v) => v && (scope = v as typeof scope)}
-			aria-label="Settings for"
-		>
-			<ToggleGroup.Item value="account"><UserRound /> Your account</ToggleGroup.Item>
-			<ToggleGroup.Item value="browser"><Monitor /> This browser</ToggleGroup.Item>
-		</ToggleGroup.Root>
-	</div>
+	</section>
 
-	<section class="grid gap-3">
-		<h2 class="text-sm font-semibold tracking-tight text-muted-foreground">Theme</h2>
-		<div class="divide-y rounded-xl border bg-card p-5">
+	<section class="section split">
+		<header class="section-head"><h2 class="section-title">Theme</h2></header>
+		<div class="divide-y">
 			{@render setting(
 				'theme',
 				'Mode',
@@ -281,9 +281,9 @@
 		</div>
 	</section>
 
-	<section class="grid gap-3">
-		<h2 class="text-sm font-semibold tracking-tight text-muted-foreground">Charts</h2>
-		<div class="divide-y rounded-xl border bg-card p-5">
+	<section class="section split">
+		<header class="section-head"><h2 class="section-title">Charts</h2></header>
+		<div class="divide-y">
 			{@render setting(
 				'chartSize',
 				'Height',

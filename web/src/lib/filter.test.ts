@@ -125,3 +125,35 @@ describe('filters', () => {
 		expect(at('a )')).toEqual(['unexpected input', 2]);
 	});
 });
+
+describe('the created field', () => {
+	// 14:05 on 12 November 2026, local time (the field is in local time).
+	const started = run({ created_at_ms: new Date(2026, 10, 12, 14, 5).getTime() });
+	const match = (q: string) => matches(parseFilter(q), started);
+
+	it('is the day, month or year it started', () => {
+		expect(match('created:2026-11-12')).toBe(true);
+		expect(match('created:2026-11')).toBe(true);
+		expect(match('created:2026-11-13')).toBe(false);
+	});
+
+	it('orders dates, with or without the day or time', () => {
+		expect(match('created >= 2026-11-12')).toBe(true);
+		expect(match('created < 2026-11-13')).toBe(true);
+		expect(match('created > 2026-11')).toBe(true);
+		expect(match('created < "2026-11-12 14:00"')).toBe(false);
+		expect(match('created >= "2026-11-12 14:05"')).toBe(true);
+	});
+
+	it('is in a range of dates, both ends included', () => {
+		expect(match('created:2026-11-10..2026-11-12')).toBe(true);
+		expect(match('created:2026-11-12..2026-11-20')).toBe(true);
+		expect(match('created:2026-11-13..2026-11-20')).toBe(false);
+		expect(match('created:2026-10-01..2026-11-11')).toBe(false);
+		expect(match('created:2026-10..2026-11')).toBe(true);
+	});
+
+	it("doesn't order text that isn't a date", () => {
+		expect(match('name > brave')).toBe(false);
+	});
+});

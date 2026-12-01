@@ -14,7 +14,6 @@
 	import UserAvatar from '#lib/components/app/UserAvatar.svelte';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
@@ -205,7 +204,7 @@
 	}
 </script>
 
-<div class="grid max-w-4xl gap-6">
+<div class="grid gap-6">
 	{#if info.data}
 		<p class="-mt-2 text-sm text-muted-foreground">
 			Created {dateTime(info.data.created_at_ms)}
@@ -219,16 +218,16 @@
 	{:else}
 		<ProjectNotifications {project} />
 
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Archived runs</Card.Title>
-				<Card.Description>
+		<section class="section split">
+			<header class="section-head">
+				<h2 class="section-title">Archived runs</h2>
+				<div class="section-description">
 					Archived runs are hidden from the project and can be restored until they are
 					deleted for good. {info.data.archived_runs}
 					{info.data.archived_runs === 1 ? 'run is' : 'runs are'} archived now.
-				</Card.Description>
-			</Card.Header>
-			<Card.Content>
+				</div>
+			</header>
+			<div>
 				<form class="flex flex-wrap items-end gap-2" onsubmit={saveRetention}>
 					<div class="grid gap-1.5">
 						<Label for="archive-days">Keep archived runs for</Label>
@@ -262,8 +261,8 @@
 				{:else if !isOwner}
 					<p class="mt-2 text-sm text-muted-foreground">Only owners can change this.</p>
 				{/if}
-			</Card.Content>
-		</Card.Root>
+			</div>
+		</section>
 
 		<CheckpointRetention
 			{project}
@@ -272,14 +271,14 @@
 			onSaved={info.refresh}
 		/>
 
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Members</Card.Title>
-				<Card.Description>
+		<section class="section split">
+			<header class="section-head">
+				<h2 class="section-title">Members</h2>
+				<div class="section-description">
 					Who can see and log to {project}. People need an account on this server first.
-				</Card.Description>
-			</Card.Header>
-			<Card.Content class="grid gap-4">
+				</div>
+			</header>
+			<div class="grid gap-4">
 				{#if isOwner}
 					<form class="flex flex-wrap items-end gap-2" onsubmit={add}>
 						<div class="grid min-w-48 flex-1 gap-1.5">
@@ -432,15 +431,15 @@
 						</div>
 					{/each}
 				</dl>
-			</Card.Content>
-		</Card.Root>
+			</div>
+		</section>
 
 		{#if isOwner}
-			<Card.Root class="border-destructive/50">
-				<Card.Header>
-					<Card.Title class="text-destructive">Danger zone</Card.Title>
-				</Card.Header>
-				<Card.Content class="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-center">
+			<section class="section split danger">
+				<header class="section-head">
+					<h2 class="section-title">Danger zone</h2>
+				</header>
+				<div class="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-center">
 					<div class="text-sm">
 						<p class="font-medium">Transfer ownership</p>
 						<p class="text-muted-foreground">
@@ -561,8 +560,8 @@
 							</AlertDialog.Footer>
 						</AlertDialog.Content>
 					</AlertDialog.Root>
-				</Card.Content>
-			</Card.Root>
+				</div>
+			</section>
 		{/if}
 	{/if}
 </div>

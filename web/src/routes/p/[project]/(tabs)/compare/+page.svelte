@@ -15,7 +15,6 @@
 	import ComparePicker from '#lib/components/app/ComparePicker.svelte';
 	import ConfigDiff from '#lib/components/app/ConfigDiff.svelte';
 	import EmptyCard from '#lib/components/app/EmptyCard.svelte';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { withMetrics } from '#lib/metrics/apply.js';
 	import { currentRegistry } from '#lib/metrics/store.svelte.js';
@@ -94,10 +93,10 @@
 </script>
 
 <div class="grid gap-6">
-	<Card.Root>
-		<Card.Header>
-			<Card.Title>Runs to compare</Card.Title>
-			<Card.Description>
+	<section class="section">
+		<header class="section-head">
+			<h2 class="section-title">Runs to compare</h2>
+			<div class="section-description">
 				The runs picked on the Runs tab (the same selection). Add or remove runs with a
 				filter, or one by one. {#if picked.length > MAX_COMPARED}The first {MAX_COMPARED} of the
 					{picked.length}
@@ -105,9 +104,9 @@
 				{#if selection.size > picked.length}{selection.size - picked.length} picked
 					{selection.size - picked.length === 1 ? 'run is' : 'runs are'} archived or deleted
 					and left out.{/if}
-			</Card.Description>
-		</Card.Header>
-		<Card.Content>
+			</div>
+		</header>
+		<div>
 			{#if list?.runs}
 				<ComparePicker
 					{project}
@@ -122,8 +121,8 @@
 			{:else}
 				<Skeleton class="h-16 rounded-lg" />
 			{/if}
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</section>
 
 	{#if list?.runs && compared.length === 0}
 		<EmptyCard icon={GitCompareArrows} title="No runs picked">
@@ -140,17 +139,17 @@
 			{/snippet}
 		</EmptyCard>
 	{:else if compared.length}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Metrics</Card.Title>
-				<Card.Description>
+		<section class="section">
+			<header class="section-head">
+				<h2 class="section-title">Metrics</h2>
+				<div class="section-description">
 					{metrics.some((k) => registry.describe(k).important)
 						? 'The important metrics'
 						: 'The metrics most of these runs logged (mark some as important in the Metrics tab to choose)'}:
 					★ marks the best value, and the difference to the reference is below each value.
-				</Card.Description>
-			</Card.Header>
-			<Card.Content>
+				</div>
+			</header>
+			<div>
 				{#if metrics.length}
 					<CompareMetricsTable
 						{project}
@@ -166,20 +165,20 @@
 						These runs have no summary values yet.
 					</p>
 				{/if}
-			</Card.Content>
-		</Card.Root>
+			</div>
+		</section>
 
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Config</Card.Title>
-				<Card.Description
-					>Each run's config, key by key, next to the reference's.</Card.Description
-				>
-			</Card.Header>
-			<Card.Content>
+		<section class="section">
+			<header class="section-head">
+				<h2 class="section-title">Config</h2>
+				<div class="section-description">
+					Each run's config, key by key, next to the reference's.
+				</div>
+			</header>
+			<div>
 				<ConfigDiff runs={ordered} reference={reference?.id ?? null} {colors} />
-			</Card.Content>
-		</Card.Root>
+			</div>
+		</section>
 
 		<section class="grid gap-3">
 			<h2 class="text-lg font-semibold">Charts</h2>

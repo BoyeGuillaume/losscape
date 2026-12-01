@@ -7,7 +7,6 @@
 	import { apiJson, apiSend } from '#lib/api/client.js';
 	import type { CheckpointRetention } from '#lib/api/types.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Command from '#lib/components/ui/command/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
@@ -189,17 +188,17 @@
 	</Popover.Root>
 {/snippet}
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title>Checkpoints</Card.Title>
-		<Card.Description>
+<section class="section split">
+	<header class="section-head">
+		<h2 class="section-title">Checkpoints</h2>
+		<div class="section-description">
 			How long checkpoints uploaded with <code class="font-mono text-xs"
 				>run.log_checkpoint()</code
 			>
 			are kept. {describe(saved)}
-		</Card.Description>
-	</Card.Header>
-	<Card.Content>
+		</div>
+	</header>
+	<div>
 		<form class="grid gap-5" onsubmit={save}>
 			<!-- The run's best checkpoint: its own setting, for links and marks, and retention. -->
 			<div class="grid gap-2">
@@ -313,5 +312,5 @@
 				<p class="text-sm text-muted-foreground">Only owners can change this.</p>
 			{/if}
 		</form>
-	</Card.Content>
-</Card.Root>
+	</div>
+</section>

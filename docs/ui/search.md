@@ -13,7 +13,7 @@ It finds:
   name comes first, then names and aliases that start with what you typed, then names containing
   it, newest first. Archived runs come last.
 - **Pages** of the app: Projects, Account settings, API keys, Appearance, Administration (for the
-  administrator), Docs, About, and, inside a project, its tabs.
+  administrator), Docs, About, and, inside a project, its parts.
 - **These docs**, section by section: every word you type must start a word of the section.
 
 Nobody finds runs of projects they aren't a member of. In the docs, signed out, it searches the

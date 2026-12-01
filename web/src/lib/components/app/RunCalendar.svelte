@@ -1,18 +1,26 @@
 <!-- A project's activity, like a contribution calendar: a square per day (a column per week,
      today last), darker the more runs started then. Hovering a day grows it and shows its
      count, with the date above. As many weeks as fit, up to `days`. With no runs at all, a
-     faint empty calendar and how to start one. -->
+     faint empty calendar and how to start one. With `onPick`, a click picks a day, a drag (or
+     a shift-click) the days between. -->
 <script lang="ts">
 	let {
 		activity,
 		days = 182,
-		project
+		project,
+		picked = null,
+		onPick
 	}: {
 		/** [days ago, runs, failed or crashed], days without runs left out. */
 		activity: [number, number, number][];
 		days?: number;
 		/** For the line that starts a run, when there's none. */
 		project: string;
+		/** The days picked (`2026-11-12`, both included), ringed. */
+		picked?: { from: string; to: string } | null;
+		/** Makes days pickable: a click picks a day (from = to), a drag or shift-click the days
+		 * between, as local dates (`2026-11-12`), the earlier first. */
+		onPick?: (from: string, to: string) => void;
 	} = $props();
 
 	/** Squares between these sizes (px), filling the width: fewer weeks when narrow. */
@@ -72,6 +80,82 @@
 						month: 'short',
 						day: 'numeric'
 					})}`;
+	const pad = (n: number) => String(n).padStart(2, '0');
+	/** A day as the filter writes it: `2026-11-12`. */
+	const dateOf = (ago: number) => {
+		const d = dayOf(ago);
+		return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+	};
+	/** Picked, or being dragged over. */
+	const inPick = (ago: number) => {
+		if (dragging) {
+			const [lo, hi] = [
+				Math.min(dragging.from, dragging.to),
+				Math.max(dragging.from, dragging.to)
+			];
+			return ago >= lo && ago <= hi;
+		}
+		const d = dateOf(ago);
+		return !!picked && d >= picked.from && d <= picked.to;
+	};
+	/** The only day picked. */
+	const onlyPicked = (ago: number) =>
+		!!picked && picked.from === picked.to && picked.from === dateOf(ago);
+
+	/** What a hovered day says: its runs, and what a click does when it can be picked. */
+	const hint = (day: NonNullable<Day>) => {
+		if (dragging) {
+			const n = Math.abs(dragging.from - dragging.to) + 1;
+			return `${n} day${n === 1 ? '' : 's'}: let go to show their runs`;
+		}
+		if (!onPick || !day.runs) return describe(day);
+		return `${describe(day)} · ${onlyPicked(day.ago) ? 'click to show all' : 'click or drag to show them'}`;
+	};
+
+	// ---- Picking: a click, a drag over days (with runs or not), or shift to extend ----
+	/** Where a drag started and where it is, in days ago. */
+	let dragging = $state<{ from: number; to: number } | null>(null);
+	function finish(from: number, to: number) {
+		const [older, newer] = from >= to ? [from, to] : [to, from];
+		onPick?.(dateOf(older), dateOf(newer));
+	}
+	/** Days ago of a picked date (`2026-11-12`). */
+	const agoOf = (date: string) =>
+		Math.round((dayOf(0).getTime() - new Date(`${date}T00:00`).getTime()) / 86_400_000);
+	/** The day under a point: drags follow touch too, which has no enter events. */
+	function agoAt(x: number, y: number): number | null {
+		const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-ago]');
+		return el ? Number(el.dataset.ago) : null;
+	}
+	function startPick(event: PointerEvent, ago: number) {
+		if (!onPick || event.button !== 0) return;
+		event.preventDefault();
+		// From the picked days to this one.
+		if (event.shiftKey && picked) return finish(agoOf(picked.from), ago);
+		dragging = { from: ago, to: ago };
+		const move = (e: PointerEvent) => {
+			const at = agoAt(e.clientX, e.clientY);
+			if (at !== null && dragging) dragging = { ...dragging, to: at };
+		};
+		const stop = (done: boolean) => {
+			window.removeEventListener('pointermove', move);
+			window.removeEventListener('pointerup', up);
+			window.removeEventListener('pointercancel', cancel);
+			if (done && dragging) finish(dragging.from, dragging.to);
+			dragging = null;
+		};
+		const up = () => stop(true);
+		const cancel = () => stop(false);
+		window.addEventListener('pointermove', move);
+		window.addEventListener('pointerup', up);
+		window.addEventListener('pointercancel', cancel);
+	}
+	/** From the keyboard (a pointer's click was a pick already): a day, or with shift, up to it. */
+	function keyPick(event: MouseEvent, ago: number) {
+		if (event.detail !== 0) return;
+		if (event.shiftKey && picked) finish(agoOf(picked.from), ago);
+		else finish(ago, ago);
+	}
 	const describe = (day: NonNullable<Day>) =>
 		`${day.runs === 0 ? 'No runs' : `${day.runs} run${day.runs === 1 ? '' : 's'}`} ${when(day.ago)}`;
 
@@ -115,7 +199,9 @@
 	<div
 		class="flex gap-[3px]"
 		class:opacity-40={empty}
-		role="img"
+		role={onPick ? 'group' : 'img'}
+		class:touch-none={!!onPick}
+		class:select-none={!!onPick}
 		aria-label={`${total} run${total === 1 ? '' : 's'} in the last ${weeks} weeks`}
 		onpointerleave={() => (hovered = null)}
 	>
@@ -124,21 +210,46 @@
 				{#each column as day, r (r)}
 					{#if day && !empty}
 						{@const lit = hovered?.day.ago === day.ago}
-						<!-- For the pointer: the calendar's label says it all to screen readers. -->
+						{@const pickable = !!onPick && day.runs > 0}
+						{@const isPicked = inPick(day.ago)}
+						<!-- For the pointer: the calendar's label says it all to screen readers
+						     (and a day that can be picked is a button, named after it). -->
 						<!-- svelte-ignore a11y_no_static_element_interactions -->
-						<span
-							class="relative grid place-items-center rounded-[2px] leading-none font-semibold tabular-nums transition-transform duration-150 ease-out motion-reduce:transition-none {shade(
+						<svelte:element
+							this={pickable ? 'button' : 'span'}
+							type={pickable ? 'button' : undefined}
+							aria-label={pickable
+								? `${describe(day)}: ${onlyPicked(day.ago) ? 'stop filtering by it' : 'show only those (with shift: the days up to it)'}`
+								: undefined}
+							aria-pressed={pickable ? isPicked : undefined}
+							class="relative grid place-items-center rounded-[2px] leading-none font-semibold tabular-nums transition-transform duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none {shade(
 								day
-							)} {lit ? 'z-10 scale-[1.35] shadow-md ring-1 ring-background' : ''}"
+							)} {lit
+								? 'z-10 scale-[1.35] shadow-md ring-1 ring-background'
+								: ''} {isPicked ? 'z-10 ring-2 ring-foreground' : ''} {pickable
+								? 'cursor-pointer'
+								: ''}"
 							style:width={`${cell}px`}
 							style:height={`${cell}px`}
 							style:font-size={`${Math.max(6, cell * 0.65)}px`}
+							data-ago={day.ago}
 							onpointerenter={() => (hovered = { day, c, r })}
-							>{#if lit && day.runs}{day.runs > 99 ? '99+' : day.runs}{/if}</span
+							onpointerdown={pickable
+								? (e: PointerEvent) => startPick(e, day.ago)
+								: undefined}
+							onclick={pickable ? (e: MouseEvent) => keyPick(e, day.ago) : undefined}
+							>{#if lit && day.runs}{day.runs > 99
+									? '99+'
+									: day.runs}{/if}</svelte:element
 						>
 					{:else}
 						<span
-							class="rounded-[2px] {day ? 'bg-muted' : ''}"
+							data-ago={day && onPick ? day.ago : undefined}
+							class="rounded-[2px] {day ? 'bg-muted' : ''} {day &&
+							onPick &&
+							inPick(day.ago)
+								? 'ring-2 ring-foreground/60'
+								: ''}"
 							style:width={`${cell}px`}
 							style:height={`${cell}px`}
 						></span>
@@ -157,7 +268,7 @@
 			style:top={`${MONTHS_ROW + hovered.r * (cell + GAP) - 10}px`}
 			style:transform="translate(-50%, -100%)"
 		>
-			{describe(hovered.day)}
+			{hint(hovered.day)}
 		</span>
 	{/if}
 

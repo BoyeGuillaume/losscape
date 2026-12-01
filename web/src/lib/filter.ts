@@ -4,12 +4,14 @@
 //                                                       tags and aliases)
 //   op        :  contains (strings), has (tags, aliases), equals (numbers)
 //             =  !=  <  <=  >  >=  ~ (regular expression)
-//   field     name, state, group, tag, alias, id, steps, config.<key>, summary.<key>;
-//             any other name is looked up in config, then summary
+//   field     name, state, group, tag, alias, id, steps, created, config.<key>,
+//             summary.<key>; any other name is looked up in config, then summary
 //   combine   and (or juxtaposition), or, not, parentheses
 //
 // Values are numbers, true/false/null, bare words or "quoted strings". Comparing a missing
-// value is false (`!=` is true).
+// value is false (`!=` is true). `created` is the run's start, local time, as
+// `2026-11-12 14:05`: `created:2026-11-12` is a day, dates order (`created >= 2026-11`), and
+// `created:2026-11-10..2026-11-18` is a range, both ends included.
 
 import type { RunSummary } from '#lib/api/types.js';
 import { flatten } from '#lib/format.js';
@@ -198,6 +200,8 @@ export function fieldValue(run: RunSummary, field: string): unknown {
 			return run.id.replaceAll('-', '');
 		case 'steps':
 			return run.last_step === null ? undefined : run.last_step + 1;
+		case 'created':
+			return localDateTime(run.created_at_ms);
 	}
 	const flat = flatRun(run);
 	if (lower.startsWith('config.')) return flat.config.get(field.slice(7));
@@ -233,16 +237,32 @@ function compareOne(actual: unknown, op: Op, expected: Value, regex?: RegExp): b
 	const a = String(actual).toLowerCase();
 	const e = String(expected).toLowerCase();
 	switch (op) {
-		case ':':
+		case ':': {
+			// From one date to another, both included: a day (or month) up to its end.
+			const range = DATE_RANGE.exec(e);
+			if (range && DATE.test(a)) return a >= range[1] && a.slice(0, range[3].length) <= range[3];
 			return a.includes(e);
+		}
 		case '=':
 			return a === e;
 		case '!=':
 			return a !== e;
 		default:
-			// Ordering is numeric only.
-			return false;
+			// Ordering is numeric, or between dates (`2026-11-12`, as text they sort in time).
+			if (!DATE.test(a) || !DATE.test(e)) return false;
+			return op === '<' ? a < e : op === '<=' ? a <= e : op === '>' ? a > e : a >= e;
 	}
+}
+
+/** A date, or the start of one: 2026, 2026-11, 2026-11-12, 2026-11-12 14:05. */
+const DATE = /^\d{4}(-\d{2}){0,2}( \d{2}:\d{2})?$/;
+const DATE_RANGE = /^(\d{4}(-\d{2}){0,2})\.\.(\d{4}(-\d{2}){0,2})$/;
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** A time as `2026-11-12 14:05`, in local time. */
+export function localDateTime(ms: number): string {
+	const d = new Date(ms);
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 export function matches(node: Node | null, run: RunSummary): boolean {

@@ -8,11 +8,9 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 	import Cpu from '@lucide/svelte/icons/cpu';
-	import GitCommitHorizontal from '@lucide/svelte/icons/git-commit-horizontal';
 	import GitCompareArrows from '@lucide/svelte/icons/git-compare-arrows';
 	import Lock from '@lucide/svelte/icons/lock';
 	import Plus from '@lucide/svelte/icons/plus';
-	import Server from '@lucide/svelte/icons/server';
 	import X from '@lucide/svelte/icons/x';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -36,15 +34,15 @@
 	import KeyValueList from '#lib/components/app/KeyValueList.svelte';
 	import StateBadge from '#lib/components/app/StateBadge.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { buttonVariants } from '#lib/components/ui/button/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import { dateTime, duration, flatten, timeAgo } from '#lib/format.js';
 	import type { ChartMarker } from '#lib/charts/markers.js';
+	import type { Snippet } from 'svelte';
 	import { BYTES, formatUnit } from '#lib/units.js';
-	import { formatMetric, formatSteps } from '#lib/metric-units.js';
+	import { formatMetric } from '#lib/metric-units.js';
 	import { effectiveSummary } from '#lib/metrics/apply.js';
 	import { currentRegistry, useProjectMetrics } from '#lib/metrics/store.svelte.js';
 	import TagChip from '#lib/components/app/TagChip.svelte';
@@ -298,7 +296,7 @@
 		{ id: 'config', label: 'Config' },
 		{ id: 'model', label: 'Model' },
 		{ id: 'checkpoints', label: 'Checkpoints' },
-		{ id: 'overview', label: 'Overview' }
+		{ id: 'environment', label: 'Environment' }
 	];
 	const tabItems = $derived(
 		TAB_ITEMS.map((t) =>
@@ -306,7 +304,9 @@
 		)
 	);
 	const TABS = TAB_ITEMS.map((t) => t.id);
-	let tab = $state(TABS.includes(param('tab') ?? '') ? param('tab')! : 'charts');
+	// `overview`: the Environment tab's name before.
+	const askedTab = param('tab') === 'overview' ? 'environment' : param('tab');
+	let tab = $state(TABS.includes(askedTab ?? '') ? askedTab! : 'charts');
 	// System metrics: against time by default, settings of their own.
 	let systemSettings = $state<ChartSettings>({ ...DEFAULT_SETTINGS, x: 'relative' });
 	let systemFilter = $state('');
@@ -428,7 +428,7 @@
 {:else if !run.data}
 	<div class="grid gap-4">
 		<Skeleton class="h-24 rounded-xl" />
-		<div class={['grid gap-4', CHART_COLUMNS[appearance.current.columns].grid]}>
+		<div class={['panels', CHART_COLUMNS[appearance.current.columns].grid]}>
 			{#each [0, 1, 2] as i (i)}<Skeleton class="h-60 rounded-xl" />{/each}
 		</div>
 	</div>
@@ -451,128 +451,21 @@
 						<h1 class="truncate text-2xl font-semibold tracking-tight">{r.name}</h1>
 						<StateBadge state={r.state} />
 					</div>
-					<p
-						class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground"
-					>
+					<p class="mt-1 text-sm text-muted-foreground">
 						<span title={dateTime(r.created_at_ms)}
 							>Started {timeAgo(r.created_at_ms)}</span
 						>
-						<span class="tabular-nums">
+						·
+						<span class="tabular-nums"
+							>{running ? 'running for' : 'ran'}
 							{duration(
 								r.created_at_ms,
 								running ? now : (r.finished_at_ms ?? r.heartbeat_at_ms)
-							)}
-						</span>
-						{#if r.last_step !== null}
-							<span
-								class="tabular-nums"
-								title={`Last step ${r.last_step.toLocaleString('en')}`}
-								>{formatSteps(r.last_step + 1)} steps</span
-							>
-						{/if}
-						{#if r.group_name}<span>Group {r.group_name}</span>{/if}
-						{#if r.environment.hostname}
-							<span class="inline-flex items-center gap-1"
-								><Server class="size-3.5" />{r.environment.hostname}</span
-							>
-						{/if}
-						{#if r.environment.git?.commit}
-							<span class="inline-flex items-center gap-1 font-mono text-xs">
-								<GitCommitHorizontal
-									class="size-3.5"
-								/>{r.environment.git.commit.slice(0, 8)}{r.environment.git.dirty
-									? '*'
-									: ''}
-							</span>
-						{/if}
+							)}</span
+						>
 					</p>
-					<div class="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
-						{#each new Set(r.tags) as tag (tag)}
-							<TagChip
-								name={tag}
-								onclick={() => openTag(tag)}
-								onremove={canEdit ? () => removeTag(tag) : undefined}
-							/>
-						{/each}
-						{#if canEdit}
-							<TagsMenu {project} runs={[r]} onChanged={() => run.refresh()}>
-								{#snippet trigger(props)}
-									<Button
-										{...props}
-										variant="ghost"
-										size="sm"
-										class="h-7 text-muted-foreground"
-										title="Add or remove tags"
-										aria-label="Edit tags"
-									>
-										<Tag />{#if !r.tags.length}Add tag{/if}
-									</Button>
-								{/snippet}
-							</TagsMenu>
-							<span class="mx-1 h-4 w-px bg-border" aria-hidden="true"></span>
-						{/if}
-						{#each r.aliases as alias (alias)}
-							<span
-								class="inline-flex items-center gap-0.5 rounded-md bg-secondary py-0.5 pr-0.5 pl-1.5 font-mono text-xs text-secondary-foreground"
-							>
-								@{alias}
-								{#if canEdit}
-									<button
-										class="rounded-sm p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
-										onclick={() => removeAlias(alias)}
-										title={`Remove @${alias}`}
-										aria-label={`Remove alias ${alias}`}
-									>
-										<X class="size-3" />
-									</button>
-								{/if}
-							</span>
-						{/each}
-						{#if !canEdit}
-							<!-- Aliases are set by editors and owners. -->
-						{:else if addingAlias}
-							<form class="flex items-center gap-1" onsubmit={addAlias}>
-								<Input
-									class="h-7 w-40 font-mono text-xs"
-									placeholder="best"
-									aria-label="New alias"
-									autocomplete="off"
-									bind:value={
-										() => newAlias, (v) => (newAlias = v.replace(/\s/g, '-'))
-									}
-									title="Letters, digits, '.', '_' and '-' (a space becomes '-')"
-									onkeydown={(e) => e.key === 'Escape' && (addingAlias = false)}
-								/>
-								<Button
-									type="submit"
-									size="sm"
-									class="h-7"
-									disabled={!newAlias.trim()}>Set</Button
-								>
-								<Button
-									variant="ghost"
-									size="sm"
-									class="h-7"
-									onclick={() => (addingAlias = false)}
-								>
-									Cancel
-								</Button>
-							</form>
-						{:else}
-							<Button
-								variant="ghost"
-								size="sm"
-								class="h-7 text-muted-foreground"
-								onclick={() => (addingAlias = true)}
-								title="An alias names one run of the project, e.g. @best. Setting it here moves it from another run."
-								aria-label="Add alias"
-							>
-								{#if r.aliases.length}<Plus />{:else}<AtSign /> Add alias{/if}
-							</Button>
-						{/if}
-					</div>
 				</div>
-				<div class="ml-auto flex items-center gap-2">
+				<div class="ml-auto flex flex-wrap items-center gap-2">
 					<Button
 						variant="outline"
 						size="sm"
@@ -608,13 +501,6 @@
 					</Button>
 				</div>
 			</div>
-			<UnderlineTabs
-				class="mt-3"
-				label="Run"
-				items={tabItems}
-				current={tab}
-				onSelect={(id) => (tab = id)}
-			/>
 		</header>
 		{#if r.archived_at_ms}
 			<div
@@ -627,15 +513,269 @@
 			</div>
 		{/if}
 
-		<!-- Not on the other tabs: the log's height is fitted to the window. -->
-		{#if headlines.length && (tab === 'charts' || tab === 'overview')}
-			<dl
-				class="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-				aria-label="Important metrics"
+		<div class="grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+			<div class="min-w-0">
+				<UnderlineTabs
+					class="mb-5"
+					label="Run"
+					items={tabItems}
+					current={tab}
+					onSelect={(id) => (tab = id)}
+				/>
+				<div
+					role="tabpanel"
+					id="panel-charts"
+					aria-labelledby="tab-charts"
+					hidden={tab !== 'charts'}
+				>
+					<ChartsPanel
+						{project}
+						series={chartSeries}
+						running={running ? [r.id] : []}
+						bind:settings
+						bind:metricFilter
+						bind:view
+						bind:overrides
+						renames={(id) => (id === run.data?.id ? run.data : undefined)}
+						summaryOf={() => summary}
+						onRename={canEdit ? startRename : undefined}
+						onRunState={() => run.refresh()}
+						markers={checkpointMarkers}
+						onMarker={openCheckpoint}
+					/>
+				</div>
+
+				<!-- The charts tab stays mounted when hidden (its live updates keep cached tiles
+		     current); the others mount only while shown. -->
+				{#if tab === 'system'}<div
+						role="tabpanel"
+						id="panel-system"
+						aria-labelledby="tab-system"
+					>
+						<ChartsPanel
+							{project}
+							prefix="system/"
+							series={chartSeries}
+							running={running ? [r.id] : []}
+							bind:settings={systemSettings}
+							bind:metricFilter={systemFilter}
+							bind:view={systemView}
+							bind:overrides={systemOverrides}
+							renames={(id) => (id === run.data?.id ? run.data : undefined)}
+							summaryOf={() => summary}
+							onRename={canEdit ? startRename : undefined}
+							empty={{
+								icon: Cpu,
+								title: running ? 'No system metrics yet' : 'No system metrics',
+								text: running
+									? 'CPU, memory, disk, network and GPU usage are sampled every 5 seconds while the run is going; the first ones show up shortly.'
+									: 'CPU, memory, disk, network and GPU usage are sampled every 5 seconds while a run is going. This one has none: it ran with `system_metrics=False` (or `LOSSCAPE_SYSTEM_METRICS=0`), or ended before the first sample.'
+							}}
+						/>
+					</div>{/if}
+
+				{#if tab === 'logs'}<div role="tabpanel" id="panel-logs" aria-labelledby="tab-logs">
+						<ConsoleLog
+							{project}
+							run={r.id}
+							{running}
+							capture={r.environment.console}
+						/>
+					</div>{/if}
+
+				{#if tab === 'model'}<div
+						role="tabpanel"
+						id="panel-model"
+						aria-labelledby="tab-model"
+					>
+						<ModelInfo {project} run={r.id} {running} />
+					</div>{/if}
+				{#if tab === 'checkpoints'}<div
+						role="tabpanel"
+						id="panel-checkpoints"
+						aria-labelledby="tab-checkpoints"
+					>
+						{#if canReadCheckpoints}
+							<RunCheckpoints
+								{project}
+								run={r.id}
+								name={r.name}
+								{running}
+								{canEdit}
+								{favorites}
+								metrics={checkpointMetrics}
+								retention={projectInfo.data?.checkpoint_retention ?? null}
+								bind:selected={selectedCheckpoint}
+								count={r.checkpoints}
+								onChanged={() => {
+									run.refresh();
+									checkpointsChanged++;
+								}}
+							>
+								{#snippet chart(metric, selected, select)}
+									<ChartsPanel
+										{project}
+										series={chartSeries}
+										running={running ? [r.id] : []}
+										bind:settings={checkpointSettings}
+										bind:view={checkpointView}
+										only={metric}
+										renames={(id) =>
+											id === run.data?.id ? run.data : undefined}
+										summaryOf={() => summary}
+										markers={checkpointMarkers}
+										selectedMarker={selected}
+										onMarker={select}
+									/>
+								{/snippet}
+							</RunCheckpoints>
+						{:else}
+							<EmptyCard icon={Lock} title="Checkpoints aren't part of your role">
+								{#snippet description()}
+									As a guest of {project}, you read its runs and charts, not its
+									checkpoints. Its owner can make you a viewer (project settings,
+									Members).
+								{/snippet}
+							</EmptyCard>
+						{/if}
+					</div>{/if}
+				{#if tab === 'config'}<div
+						role="tabpanel"
+						id="panel-config"
+						aria-labelledby="tab-config"
+					>
+						<RunConfig
+							{project}
+							name={r.name}
+							config={r.config}
+							bind:view={configView}
+						/>
+					</div>{/if}
+
+				{#if tab === 'environment'}<div
+						role="tabpanel"
+						id="panel-environment"
+						aria-labelledby="tab-environment"
+					>
+						<div class="sections-grid">
+							{#if Object.keys(r.renames).length}
+								<section class="section">
+									<header class="section-head">
+										<h2 class="section-title">Renamed metrics</h2>
+										<div class="section-description">
+											Shown under a new name in this run only; the logged data
+											keeps its name.
+										</div>
+									</header>
+									<div>
+										<ul class="grid gap-1 font-mono text-sm">
+											{#each Object.entries(r.renames) as [from, to] (from)}
+												<li class="flex items-center gap-2">
+													<span class="truncate text-muted-foreground"
+														>{from}</span
+													>
+													<span
+														aria-hidden="true"
+														class="text-muted-foreground">→</span
+													>
+													<span class="truncate">{to}</span>
+													{#if renameScale(from) !== 1}<span
+															class="shrink-0 text-xs text-muted-foreground"
+															>× {renameScale(from)}</span
+														>{/if}
+													{#if canEdit}
+														<span class="ml-auto flex shrink-0 gap-1">
+															<Button
+																variant="ghost"
+																size="sm"
+																class="h-7"
+																onclick={() => startRename(to)}
+																>Edit</Button
+															>
+															<Button
+																variant="ghost"
+																size="icon"
+																class="size-7 text-muted-foreground"
+																onclick={() => removeRename(from)}
+																title={`Show ${from} under its logged name again`}
+																aria-label={`Undo rename of ${from}`}
+															>
+																<X />
+															</Button>
+														</span>
+													{/if}
+												</li>
+											{/each}
+										</ul>
+									</div>
+								</section>
+							{/if}
+							<section class="section">
+								<header class="section-head">
+									<h2 class="section-title">Run</h2>
+								</header>
+								<div>
+									<KeyValueList
+										mono={false}
+										rows={[
+											['Run id', r.id],
+											['Created', dateTime(r.created_at_ms)],
+											[
+												'Finished',
+												r.finished_at_ms ? dateTime(r.finished_at_ms) : null
+											],
+											['Exit code', r.exit_code],
+											['Group', r.group_name],
+											[
+												'Aliases',
+												r.aliases.map((a) => `@${a}`).join(', ') || null
+											],
+											['Notes', r.notes]
+										]}
+									/>
+								</div>
+							</section>
+							<RunEnvironmentCards run={r.id} env={r.environment} />
+						</div>
+					</div>{/if}
+			</div>
+			<aside
+				class="min-w-0 lg:sticky lg:top-16 lg:max-h-[calc(100dvh-5rem)] lg:self-start lg:overflow-y-auto lg:border-l lg:pl-6"
+				aria-label="About this run"
 			>
+				{@render rail(r)}
+			</aside>
+		</div>
+	</div>
+{/if}
+
+{#snippet railPart(label: string, body: Snippet)}
+	<section class="border-t py-4 first:border-t-0 first:pt-0">
+		<h2 class="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+			{label}
+		</h2>
+		{@render body()}
+	</section>
+{/snippet}
+
+{#snippet facts(rows: [string, string | number | null | undefined, string?][])}
+	<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+		{#each rows.filter(([, v]) => v !== null && v !== undefined && v !== '') as [k, v, title] (k)}
+			<dt class="text-muted-foreground">{k}</dt>
+			<dd class="min-w-0 truncate text-right tabular-nums" {title}>{v}</dd>
+		{/each}
+	</dl>
+{/snippet}
+
+{#snippet rail(r: RunDetail)}
+	{@const env = r.environment}
+	{@const gpus = env.gpu?.devices ?? []}
+	{#if headlines.length}
+		{#snippet results()}
+			<dl class="grid gap-2.5">
 				{#each headlines as { key, value } (key)}
-					<div class="min-w-0 rounded-xl border bg-card p-4">
-						<dt class="truncate text-sm text-muted-foreground" title={key}>
+					<div class="grid min-w-0">
+						<dt class="truncate text-xs text-muted-foreground" title={key}>
 							<!-- eslint-disable svelte/no-navigation-without-resolve -- metricHref resolves it -->
 							<a
 								class="hover:underline"
@@ -646,201 +786,157 @@
 								{currentRegistry().describe(key).label || key}
 							</a>
 						</dt>
-						<dd class="mt-1 truncate text-2xl font-semibold">
+						<dd class="truncate text-xl font-semibold tabular-nums">
 							{formatMetric(key, value)}
 						</dd>
 					</div>
 				{/each}
 			</dl>
-		{/if}
-		<div
-			role="tabpanel"
-			id="panel-charts"
-			aria-labelledby="tab-charts"
-			hidden={tab !== 'charts'}
-		>
-			<ChartsPanel
-				{project}
-				series={chartSeries}
-				running={running ? [r.id] : []}
-				bind:settings
-				bind:metricFilter
-				bind:view
-				bind:overrides
-				renames={(id) => (id === run.data?.id ? run.data : undefined)}
-				summaryOf={() => summary}
-				onRename={canEdit ? startRename : undefined}
-				onRunState={() => run.refresh()}
-				markers={checkpointMarkers}
-				onMarker={openCheckpoint}
-			/>
-		</div>
-
-		<!-- The charts tab stays mounted when hidden (its live updates keep cached tiles
-		     current); the others mount only while shown. -->
-		{#if tab === 'system'}<div role="tabpanel" id="panel-system" aria-labelledby="tab-system">
-				<ChartsPanel
-					{project}
-					prefix="system/"
-					series={chartSeries}
-					running={running ? [r.id] : []}
-					bind:settings={systemSettings}
-					bind:metricFilter={systemFilter}
-					bind:view={systemView}
-					bind:overrides={systemOverrides}
-					renames={(id) => (id === run.data?.id ? run.data : undefined)}
-					summaryOf={() => summary}
-					onRename={canEdit ? startRename : undefined}
-					empty={{
-						icon: Cpu,
-						title: running ? 'No system metrics yet' : 'No system metrics',
-						text: running
-							? 'CPU, memory, disk, network and GPU usage are sampled every 5 seconds while the run is going; the first ones show up shortly.'
-							: 'CPU, memory, disk, network and GPU usage are sampled every 5 seconds while a run is going. This one has none: it ran with `system_metrics=False` (or `LOSSCAPE_SYSTEM_METRICS=0`), or ended before the first sample.'
-					}}
+		{/snippet}
+		{@render railPart('Results', results)}
+	{/if}
+	{#snippet labels()}
+		<div class="flex flex-wrap items-center gap-1.5 text-sm">
+			{#each new Set(r.tags) as tag (tag)}
+				<TagChip
+					name={tag}
+					onclick={() => openTag(tag)}
+					onremove={canEdit ? () => removeTag(tag) : undefined}
 				/>
-			</div>{/if}
-
-		{#if tab === 'logs'}<div role="tabpanel" id="panel-logs" aria-labelledby="tab-logs">
-				<ConsoleLog {project} run={r.id} {running} capture={r.environment.console} />
-			</div>{/if}
-
-		{#if tab === 'model'}<div role="tabpanel" id="panel-model" aria-labelledby="tab-model">
-				<ModelInfo {project} run={r.id} {running} />
-			</div>{/if}
-		{#if tab === 'checkpoints'}<div
-				role="tabpanel"
-				id="panel-checkpoints"
-				aria-labelledby="tab-checkpoints"
-			>
-				{#if canReadCheckpoints}
-					<RunCheckpoints
-						{project}
-						run={r.id}
-						name={r.name}
-						{running}
-						{canEdit}
-						{favorites}
-						metrics={checkpointMetrics}
-						retention={projectInfo.data?.checkpoint_retention ?? null}
-						bind:selected={selectedCheckpoint}
-						count={r.checkpoints}
-						onChanged={() => {
-							run.refresh();
-							checkpointsChanged++;
-						}}
-					>
-						{#snippet chart(metric, selected, select)}
-							<ChartsPanel
-								{project}
-								series={chartSeries}
-								running={running ? [r.id] : []}
-								bind:settings={checkpointSettings}
-								bind:view={checkpointView}
-								only={metric}
-								renames={(id) => (id === run.data?.id ? run.data : undefined)}
-								summaryOf={() => summary}
-								markers={checkpointMarkers}
-								selectedMarker={selected}
-								onMarker={select}
-							/>
-						{/snippet}
-					</RunCheckpoints>
-				{:else}
-					<EmptyCard icon={Lock} title="Checkpoints aren't part of your role">
-						{#snippet description()}
-							As a guest of {project}, you read its runs and charts, not its
-							checkpoints. Its owner can make you a viewer (project settings,
-							Members).
-						{/snippet}
-					</EmptyCard>
-				{/if}
-			</div>{/if}
-		{#if tab === 'config'}<div role="tabpanel" id="panel-config" aria-labelledby="tab-config">
-				<RunConfig {project} name={r.name} config={r.config} bind:view={configView} />
-			</div>{/if}
-
-		{#if tab === 'overview'}<div
-				role="tabpanel"
-				id="panel-overview"
-				aria-labelledby="tab-overview"
-			>
-				<div class="grid gap-4 lg:grid-cols-2">
-					{#if Object.keys(r.renames).length}
-						<Card.Root>
-							<Card.Header>
-								<Card.Title>Renamed metrics</Card.Title>
-								<Card.Description>
-									Shown under a new name in this run only; the logged data keeps
-									its name.
-								</Card.Description>
-							</Card.Header>
-							<Card.Content>
-								<ul class="grid gap-1 font-mono text-sm">
-									{#each Object.entries(r.renames) as [from, to] (from)}
-										<li class="flex items-center gap-2">
-											<span class="truncate text-muted-foreground"
-												>{from}</span
-											>
-											<span aria-hidden="true" class="text-muted-foreground"
-												>→</span
-											>
-											<span class="truncate">{to}</span>
-											{#if renameScale(from) !== 1}<span
-													class="shrink-0 text-xs text-muted-foreground"
-													>× {renameScale(from)}</span
-												>{/if}
-											{#if canEdit}
-												<span class="ml-auto flex shrink-0 gap-1">
-													<Button
-														variant="ghost"
-														size="sm"
-														class="h-7"
-														onclick={() => startRename(to)}>Edit</Button
-													>
-													<Button
-														variant="ghost"
-														size="icon"
-														class="size-7 text-muted-foreground"
-														onclick={() => removeRename(from)}
-														title={`Show ${from} under its logged name again`}
-														aria-label={`Undo rename of ${from}`}
-													>
-														<X />
-													</Button>
-												</span>
-											{/if}
-										</li>
-									{/each}
-								</ul>
-							</Card.Content>
-						</Card.Root>
+			{/each}
+			{#if canEdit}
+				<TagsMenu {project} runs={[r]} onChanged={() => run.refresh()}>
+					{#snippet trigger(props)}
+						<Button
+							{...props}
+							variant="ghost"
+							size="sm"
+							class="h-7 text-muted-foreground"
+							title="Add or remove tags"
+							aria-label="Edit tags"
+						>
+							<Tag />{#if !r.tags.length}Add tag{/if}
+						</Button>
+					{/snippet}
+				</TagsMenu>
+			{/if}
+			{#each r.aliases as alias (alias)}
+				<span
+					class="inline-flex items-center gap-0.5 rounded-md bg-secondary py-0.5 pr-0.5 pl-1.5 font-mono text-xs text-secondary-foreground"
+				>
+					@{alias}
+					{#if canEdit}
+						<button
+							class="rounded-sm p-0.5 text-muted-foreground hover:bg-background hover:text-foreground"
+							onclick={() => removeAlias(alias)}
+							title={`Remove @${alias}`}
+							aria-label={`Remove alias ${alias}`}
+						>
+							<X class="size-3" />
+						</button>
 					{/if}
-					<Card.Root>
-						<Card.Header><Card.Title>Run</Card.Title></Card.Header>
-						<Card.Content>
-							<KeyValueList
-								mono={false}
-								rows={[
-									['Run id', r.id],
-									['Created', dateTime(r.created_at_ms)],
-									[
-										'Finished',
-										r.finished_at_ms ? dateTime(r.finished_at_ms) : null
-									],
-									['Exit code', r.exit_code],
-									['Group', r.group_name],
-									['Aliases', r.aliases.map((a) => `@${a}`).join(', ') || null],
-									['Notes', r.notes]
-								]}
-							/>
-						</Card.Content>
-					</Card.Root>
-					<RunEnvironmentCards run={r.id} env={r.environment} />
-				</div>
-			</div>{/if}
-	</div>
-{/if}
+				</span>
+			{/each}
+			{#if !canEdit}
+				<!-- Aliases are set by editors and owners. -->
+			{:else if addingAlias}
+				<form class="flex items-center gap-1" onsubmit={addAlias}>
+					<Input
+						class="h-7 w-40 font-mono text-xs"
+						placeholder="best"
+						aria-label="New alias"
+						autocomplete="off"
+						bind:value={() => newAlias, (v) => (newAlias = v.replace(/\s/g, '-'))}
+						title="Letters, digits, '.', '_' and '-' (a space becomes '-')"
+						onkeydown={(e) => e.key === 'Escape' && (addingAlias = false)}
+					/>
+					<Button type="submit" size="sm" class="h-7" disabled={!newAlias.trim()}
+						>Set</Button
+					>
+					<Button
+						variant="ghost"
+						size="sm"
+						class="h-7"
+						onclick={() => (addingAlias = false)}
+					>
+						Cancel
+					</Button>
+				</form>
+			{:else}
+				<Button
+					variant="ghost"
+					size="sm"
+					class="h-7 text-muted-foreground"
+					onclick={() => (addingAlias = true)}
+					title="An alias names one run of the project, e.g. @best. Setting it here moves it from another run."
+					aria-label="Add alias"
+				>
+					{#if r.aliases.length}<Plus />{:else}<AtSign /> Add alias{/if}
+				</Button>
+			{/if}
+		</div>
+	{/snippet}
+	{@render railPart('Tags and aliases', labels)}
+	{#snippet runFacts()}
+		{@render facts([
+			['Started', dateTime(r.created_at_ms)],
+			[
+				running ? 'Last seen' : 'Ended',
+				r.finished_at_ms ? dateTime(r.finished_at_ms) : dateTime(r.heartbeat_at_ms)
+			],
+			['Steps', r.last_step === null ? null : (r.last_step + 1).toLocaleString('en')],
+			['Exit code', r.exit_code],
+			['Group', r.group_name],
+			['Checkpoints', r.checkpoints || null]
+		])}
+	{/snippet}
+	{@render railPart('Run', runFacts)}
+	{#snippet machine()}
+		{@render facts([
+			['Host', env.hostname],
+			[
+				'GPUs',
+				gpus.length
+					? `${gpus.length} × ${(gpus[0].name ?? 'GPU').replace(/^NVIDIA /, '')}`
+					: null,
+				gpus.map((g) => g.name).join(', ')
+			],
+			['Python', env.python_version],
+			['SDK', env.sdk_version]
+		])}
+	{/snippet}
+	{@render railPart('Machine', machine)}
+	{#if env.git?.commit}
+		{#snippet code()}
+			{@render facts([
+				['Branch', env.git_branch],
+				[
+					'Commit',
+					`${env.git?.commit?.slice(0, 10)}${env.git?.dirty ? ' (changed)' : ''}`,
+					env.git?.commit
+				],
+				[
+					'Repository',
+					env.git?.remote?.replace(/^.*[:/]([^/]+\/[^/]+?)(\.git)?$/, '$1'),
+					env.git?.remote
+				]
+			])}
+		{/snippet}
+		{@render railPart('Code', code)}
+	{/if}
+	{#if r.notes}
+		{#snippet notes()}
+			<p class="text-sm whitespace-pre-line">{r.notes}</p>
+		{/snippet}
+		{@render railPart('Notes', notes)}
+	{/if}
+	<button
+		class="mt-1 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+		onclick={() => (tab = 'environment')}
+	>
+		All of its environment →
+	</button>
+{/snippet}
 
 {#if renaming}
 	<Dialog.Root open onOpenChange={(open) => !open && (renaming = null)}>

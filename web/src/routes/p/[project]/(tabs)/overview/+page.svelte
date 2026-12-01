@@ -26,6 +26,7 @@
 	import DotChart from '#lib/components/app/DotChart.svelte';
 	import EmptyCard from '#lib/components/app/EmptyCard.svelte';
 	import ErrorCard from '#lib/components/app/ErrorCard.svelte';
+	import ProjectHero from '#lib/components/app/ProjectHero.svelte';
 	import FilterHelp from '#lib/components/app/FilterHelp.svelte';
 	import FilterInput from '#lib/components/app/FilterInput.svelte';
 	import RunsTable from '#lib/components/app/RunsTable.svelte';
@@ -74,6 +75,8 @@
 		type ExploreKey
 	} from '#lib/runs/board.js';
 	import { buildCatalog } from '#lib/runs/catalog.js';
+	import { availableKeys } from '#lib/runs/columns.js';
+	import { projectTags } from '#lib/tags/store.svelte.js';
 	import { RunList } from '#lib/runs/list.svelte.js';
 	import { selectionOf } from '#lib/runs/selection.svelte.js';
 	import { SaveQueue, typingInField, type SaveStatus } from '#lib/save-queue.js';
@@ -271,11 +274,41 @@
 	const choices = $derived(sortChoices(all, describe));
 	const catalog = $derived(buildCatalog(all));
 	const selection = $derived(selectionOf(project));
+	/** Metrics in the runs' summaries, for the project's header. */
+	const summaryKeys = $derived(availableKeys(all).summary.filter((k) => !describe(k).hidden));
 	const allSelected = $derived(shown.length > 0 && shown.every((r) => selection.has(r.id)));
 	const important = $derived(importantKeys(matching.length ? matching : shown, describe));
 
 	function chooseSort(id: string) {
 		if (id && id !== sort.id) sort = naturalSort(id, describe);
+	}
+
+	// ---- Days picked in the calendar: a condition of the board's filter ----
+	const DAYS_TERM = /(^|\s)created:(\d{4}-\d{2}-\d{2})(?:\.\.(\d{4}-\d{2}-\d{2}))?(?=\s|\)|$)/;
+	const pickedDays = $derived.by(() => {
+		const m = DAYS_TERM.exec(query);
+		return m ? { from: m[2], to: m[3] ?? m[2] } : null;
+	});
+	/** Filters the board to the runs started those days, or stops (the same ones again). */
+	function pickDays(from: string, to: string) {
+		const term = from === to ? `created:${from}` : `created:${from}..${to}`;
+		if (!canEdit) {
+			// The board is the same for everyone: the run list shows those days instead.
+			/* eslint-disable svelte/no-navigation-without-resolve -- resolved, plus its query */
+			void goto(
+				`${resolve('/p/[project]/(tabs)/runs', { project })}?q=${encodeURIComponent(term)}`
+			);
+			/* eslint-enable svelte/no-navigation-without-resolve */
+			return;
+		}
+		const rest = query.replace(DAYS_TERM, ' ').replace(/\s+/g, ' ').trim();
+		if (pickedDays?.from === from && pickedDays.to === to) {
+			query = rest;
+			return;
+		}
+		// `a or b created:x` would only filter b: the days go with all of it.
+		const before = /\bor\b/i.test(rest) ? `(${rest})` : rest;
+		query = [before, term].filter(Boolean).join(' ');
 	}
 
 	function setLimit(e: Event & { currentTarget: HTMLInputElement }) {
@@ -459,7 +492,7 @@
 {/snippet}
 
 {#snippet figure(h: NonNullable<ReturnType<typeof headlineFor>>)}
-	<div class="min-w-0 rounded-xl border bg-card p-4">
+	<div class="min-w-0 border-r px-4 py-3 first:pl-0 last:border-r-0">
 		<dt class="truncate text-sm text-muted-foreground" title={h.key}>
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- metricHref resolves it -->
 			<a class="hover:underline" href={metricHref(h.key)}>{describe(h.key).label || h.key}</a>
@@ -486,6 +519,18 @@
 	</div>
 {/snippet}
 
+<ProjectHero
+	{project}
+	info={info.data}
+	runs={all}
+	picked={selection.size}
+	metrics={summaryKeys.length}
+	important={summaryKeys.filter((k) => describe(k).important).length}
+	tags={projectTags.list.length}
+	{pickedDays}
+	onPickDays={pickDays}
+/>
+
 {#if list?.error}
 	<ErrorCard error={list.error} what="run list" />
 {:else if !list?.runs || !loaded}
@@ -498,6 +543,13 @@
 		<SdkQuickstart {project} />
 	</EmptyCard>
 {:else}
+	<div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+		<h2 class="text-lg font-semibold tracking-tight">Leaderboard</h2>
+		<p class="text-sm text-muted-foreground">
+			The board shows the same runs to every member{#if canEdit}; what it shows is saved with
+				the project{/if}.
+		</p>
+	</div>
 	<div class="mb-2 flex flex-wrap items-center gap-2">
 		<FilterInput
 			bind:value={query}
@@ -651,7 +703,10 @@
 	</div>
 
 	{#if headlines.length}
-		<dl class="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Best runs">
+		<dl
+			class="mb-4 grid border-y sm:grid-cols-2 lg:grid-cols-4 [&>div]:max-sm:border-r-0 [&>div]:max-sm:pl-0"
+			aria-label="Best runs"
+		>
 			{#each headlines as h (h.key)}{@render figure(h)}{/each}
 		</dl>
 	{/if}
@@ -694,11 +749,13 @@
 
 	{#if shown.length}
 		{#if important.length}
-			<section class="mt-8" aria-labelledby="board-progress">
+			<section class="mt-10 border-t pt-6" aria-labelledby="board-progress">
 				<div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
 					<div class="min-w-0 flex-1">
-						<h2 id="board-progress" class="text-sm font-medium">Progress over time</h2>
-						<p class="text-xs text-muted-foreground">
+						<h2 id="board-progress" class="text-lg font-semibold tracking-tight">
+							Progress over time
+						</h2>
+						<p class="text-sm text-muted-foreground">
 							Every matching run, by when it started; the line is the best so far.
 							{#if baseline}The dashed line is the baseline.{/if}
 							Colored dots are charted below, hollow ones still running. Click a dot to
@@ -712,7 +769,7 @@
 						(mode) => (progressMode = mode as ValueMode)
 					)}
 				</div>
-				<div class={['grid gap-4', CHART_COLUMNS[appearance.current.columns].grid]}>
+				<div class={['panels', CHART_COLUMNS[appearance.current.columns].grid]}>
 					{#each progress as p (p.key)}
 						<DotChart
 							metric={p.key}
@@ -732,11 +789,13 @@
 				</div>
 			</section>
 
-			<section class="mt-8" aria-labelledby="board-explore">
+			<section class="mt-10 border-t pt-6" aria-labelledby="board-explore">
 				<div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
 					<div class="min-w-0 flex-1">
-						<h2 id="board-explore" class="text-sm font-medium">Explore</h2>
-						<p class="text-xs text-muted-foreground">
+						<h2 id="board-explore" class="text-lg font-semibold tracking-tight">
+							Explore
+						</h2>
+						<p class="text-sm text-muted-foreground">
 							{#if exploreMode === 'trajectory'}
 								The path of each charted run through two metrics as it trains, from
 								○ its start to ● where it has got to.
@@ -830,7 +889,7 @@
 						</p>
 					{/if}
 				{:else if explore && exploreCharts.length}
-					<div class={['grid gap-4', CHART_COLUMNS[appearance.current.columns].grid]}>
+					<div class={['panels', CHART_COLUMNS[appearance.current.columns].grid]}>
 						{#each exploreCharts as c (c.key)}
 							{@const mode = exploreMode as ValueMode}
 							<DotChart
@@ -863,8 +922,10 @@
 				{/if}
 			</section>
 
-			<section class="mt-8" aria-labelledby="board-curves">
-				<h2 id="board-curves" class="text-sm font-medium">Training curves</h2>
+			<section class="mt-10 border-t pt-6" aria-labelledby="board-curves">
+				<h2 id="board-curves" class="text-lg font-semibold tracking-tight">
+					Training curves
+				</h2>
 				<div class="mt-1 mb-3 flex min-h-4 flex-wrap gap-x-4 gap-y-1 text-xs">
 					{#if series.length > 1}
 						{#each series as s (s.id)}

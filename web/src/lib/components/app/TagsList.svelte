@@ -5,7 +5,6 @@
 	import { resolve } from '$app/paths';
 
 	import { apiSend } from '#lib/api/client.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { literal } from '#lib/filter-suggest.js';
 	import { withToast } from '#lib/notify.js';
@@ -62,15 +61,15 @@
 		{/snippet}
 	</EmptyCard>
 {:else}
-	<Card.Root>
-		<Card.Header>
-			<Card.Title>Tags</Card.Title>
-			<Card.Description>
+	<section class="section">
+		<header class="section-head">
+			<h2 class="section-title">Colors and descriptions</h2>
+			<div class="section-description">
 				Each tag's color (or Auto: one that follows from its name) and a description, shown
 				when hovering it. {#if !canEdit}Only editors can change them.{/if}
-			</Card.Description>
-		</Card.Header>
-		<Card.Content class="grid gap-3">
+			</div>
+		</header>
+		<div class="grid gap-3">
 			<div class="relative w-full sm:w-72">
 				<Search
 					class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -153,6 +152,6 @@
 					<li class="px-3 py-3 text-sm text-muted-foreground">No tag matches.</li>
 				{/each}
 			</ul>
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</section>
 {/if}

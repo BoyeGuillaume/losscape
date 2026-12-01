@@ -84,12 +84,18 @@
 		if (page.route.id === '/settings/appearance') {
 			return [{ label: 'Settings', href: resolve('/settings') }, { label: 'Appearance' }];
 		}
+		if (page.route.id === '/settings/admin') {
+			return [{ label: 'Settings', href: resolve('/settings') }, { label: 'Administration' }];
+		}
 		if (page.route.id === '/about') return [{ label: 'About' }];
 		const trail: { label: string; href?: string }[] = [
 			{ label: 'Projects', href: resolve('/') }
 		];
 		if (project)
-			trail.push({ label: project, href: resolve('/p/[project]/(tabs)/runs', { project }) });
+			trail.push({
+				label: project,
+				href: resolve('/p/[project]/(tabs)/overview', { project })
+			});
 		const tab = TAB_LABELS[page.route.id ?? ''];
 		if (tab) trail.push({ label: tab });
 		if (project && page.route.id === '/p/[project]/(tabs)/metrics/[...name]') {

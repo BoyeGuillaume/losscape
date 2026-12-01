@@ -13,7 +13,6 @@
 
 	import { apiJson, apiSend } from '#lib/api/client.js';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import * as RadioGroup from '#lib/components/ui/radio-group/index.js';
@@ -381,15 +380,15 @@
 	{/if}
 {/snippet}
 
-<Card.Root id="notifications" class="scroll-mt-20">
-	<Card.Header>
-		<Card.Title>Notifications</Card.Title>
-		<Card.Description>
+<section id="notifications" class="section split scroll-mt-20">
+	<header class="section-head">
+		<h2 class="section-title">Notifications</h2>
+		<div class="section-description">
 			Where you hear about runs starting and ending. Which runs is set in each project's
 			settings.
-		</Card.Description>
-	</Card.Header>
-	<Card.Content class="gap-0">
+		</div>
+	</header>
+	<div class="gap-0">
 		{@render channel(
 			Bell,
 			'In the app',
@@ -427,5 +426,5 @@
 		<p class="mt-5 text-xs text-muted-foreground">
 			More in the <a class="underline underline-offset-4" href={docs}>docs</a>.
 		</p>
-	</Card.Content>
-</Card.Root>
+	</div>
+</section>

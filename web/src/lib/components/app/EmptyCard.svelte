@@ -16,9 +16,10 @@
 	} = $props();
 </script>
 
-<div class="rounded-xl border bg-card p-6">
-	<div class="flex items-start gap-3">
-		<div class="shrink-0 rounded-lg bg-muted p-2 text-muted-foreground">
+<!-- Not a card: an open space with a dashed edge, where the missing thing would be. -->
+<div class="rounded-lg border border-dashed px-6 py-8">
+	<div class="mx-auto flex max-w-3xl items-start gap-4">
+		<div class="shrink-0 rounded-full bg-muted p-2.5 text-muted-foreground">
 			<Icon class="size-5" />
 		</div>
 		<div class="grid min-w-0 flex-1 gap-1">

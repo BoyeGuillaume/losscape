@@ -17,7 +17,7 @@
 	]);
 </script>
 
-<div class="mx-auto grid max-w-4xl gap-6">
+<div class="mx-auto grid max-w-[1600px] gap-6">
 	<header>
 		<h1 class="text-2xl font-semibold tracking-tight">Settings</h1>
 		<p class="text-sm text-muted-foreground">

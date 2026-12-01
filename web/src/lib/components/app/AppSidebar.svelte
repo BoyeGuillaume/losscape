@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BookOpen from '@lucide/svelte/icons/book-open';
 	import Clock from '@lucide/svelte/icons/clock';
 	import FolderKanban from '@lucide/svelte/icons/folder-kanban';
 	import FolderX from '@lucide/svelte/icons/folder-x';
@@ -29,6 +30,7 @@
 	import { onProjectsChanged } from '#lib/projects.svelte.js';
 	import Logo from './Logo.svelte';
 	import NewProjectDialog from './NewProjectDialog.svelte';
+	import ProjectNav from './ProjectNav.svelte';
 	import SidebarResizer from './SidebarResizer.svelte';
 	import UserAvatar from './UserAvatar.svelte';
 
@@ -80,92 +82,101 @@
 	</Sidebar.Header>
 
 	<Sidebar.Content>
-		<Sidebar.Group>
-			<Sidebar.GroupLabel>Projects</Sidebar.GroupLabel>
-			<Sidebar.Menu>
-				{#if projects.data}
-					{#each projects.data as project (project.name)}
+		<!-- In a project: its own navigation. Elsewhere: the projects. -->
+		{#if page.params.project}
+			<ProjectNav
+				project={page.params.project}
+				projects={projects.data}
+				onNewProject={() => (creating = true)}
+			/>
+		{:else}
+			<Sidebar.Group>
+				<Sidebar.GroupLabel>Projects</Sidebar.GroupLabel>
+				<Sidebar.Menu>
+					{#if projects.data}
+						{#each projects.data as project (project.name)}
+							<Sidebar.MenuItem>
+								<Sidebar.MenuButton
+									isActive={page.params.project === project.name}
+									tooltipContent={project.name}
+								>
+									{#snippet child({ props })}
+										<a
+											href={resolve('/p/[project]/(tabs)/overview', {
+												project: project.name
+											})}
+											{...props}
+										>
+											<FolderKanban />
+											<span>{project.name}</span>
+										</a>
+									{/snippet}
+								</Sidebar.MenuButton>
+								<Sidebar.MenuBadge>{project.runs}</Sidebar.MenuBadge>
+							</Sidebar.MenuItem>
+						{:else}
+							<p class="px-2 text-xs text-muted-foreground">No projects yet</p>
+						{/each}
+					{:else}
+						{#each [0, 1, 2] as i (i)}
+							<Sidebar.MenuItem><Skeleton class="h-7 w-full" /></Sidebar.MenuItem>
+						{/each}
+					{/if}
+					{#each requests.data ?? [] as request (request.id)}
 						<Sidebar.MenuItem>
 							<Sidebar.MenuButton
-								isActive={page.params.project === project.name}
-								tooltipContent={project.name}
+								class="text-sidebar-foreground/60"
+								tooltipContent={request.state === 'pending'
+									? `${request.name}: waiting for an administrator`
+									: `${request.name}: rejected${request.reason ? `: ${request.reason}` : ''}`}
+							>
+								{#if request.state === 'pending'}<Clock />{:else}<FolderX
+										class="text-destructive"
+									/>{/if}
+								<span class="truncate">{request.name}</span>
+							</Sidebar.MenuButton>
+							{#if request.state === 'rejected'}
+								<Sidebar.MenuAction
+									title="Dismiss"
+									aria-label={`Dismiss the rejected request for ${request.name}`}
+									onclick={() => dismiss(request)}
+								>
+									<X />
+								</Sidebar.MenuAction>
+							{:else}
+								<Sidebar.MenuBadge class="text-[10px]">asked</Sidebar.MenuBadge>
+							{/if}
+						</Sidebar.MenuItem>
+					{/each}
+					{#if waiting.data?.length}
+						<Sidebar.MenuItem>
+							<Sidebar.MenuButton
+								class="text-sidebar-foreground/70"
+								tooltipContent="Projects asked for, waiting for your answer"
 							>
 								{#snippet child({ props })}
-									<a
-										href={resolve('/p/[project]/(tabs)/runs', {
-											project: project.name
-										})}
-										{...props}
-									>
-										<FolderKanban />
-										<span>{project.name}</span>
+									<a href={resolve('/settings/admin')} {...props}>
+										<Inbox />
+										<span>Project requests</span>
 									</a>
 								{/snippet}
 							</Sidebar.MenuButton>
-							<Sidebar.MenuBadge>{project.runs}</Sidebar.MenuBadge>
+							<Sidebar.MenuBadge>{waiting.data.length}</Sidebar.MenuBadge>
 						</Sidebar.MenuItem>
-					{:else}
-						<p class="px-2 text-xs text-muted-foreground">No projects yet</p>
-					{/each}
-				{:else}
-					{#each [0, 1, 2] as i (i)}
-						<Sidebar.MenuItem><Skeleton class="h-7 w-full" /></Sidebar.MenuItem>
-					{/each}
-				{/if}
-				{#each requests.data ?? [] as request (request.id)}
-					<Sidebar.MenuItem>
-						<Sidebar.MenuButton
-							class="text-sidebar-foreground/60"
-							tooltipContent={request.state === 'pending'
-								? `${request.name}: waiting for an administrator`
-								: `${request.name}: rejected${request.reason ? `: ${request.reason}` : ''}`}
-						>
-							{#if request.state === 'pending'}<Clock />{:else}<FolderX
-									class="text-destructive"
-								/>{/if}
-							<span class="truncate">{request.name}</span>
-						</Sidebar.MenuButton>
-						{#if request.state === 'rejected'}
-							<Sidebar.MenuAction
-								title="Dismiss"
-								aria-label={`Dismiss the rejected request for ${request.name}`}
-								onclick={() => dismiss(request)}
-							>
-								<X />
-							</Sidebar.MenuAction>
-						{:else}
-							<Sidebar.MenuBadge class="text-[10px]">asked</Sidebar.MenuBadge>
-						{/if}
-					</Sidebar.MenuItem>
-				{/each}
-				{#if waiting.data?.length}
+					{/if}
 					<Sidebar.MenuItem>
 						<Sidebar.MenuButton
 							class="text-sidebar-foreground/70"
-							tooltipContent="Projects asked for, waiting for your answer"
+							tooltipContent="New project"
+							onclick={() => (creating = true)}
 						>
-							{#snippet child({ props })}
-								<a href={resolve('/settings/admin')} {...props}>
-									<Inbox />
-									<span>Project requests</span>
-								</a>
-							{/snippet}
+							<Plus />
+							<span>New project</span>
 						</Sidebar.MenuButton>
-						<Sidebar.MenuBadge>{waiting.data.length}</Sidebar.MenuBadge>
 					</Sidebar.MenuItem>
-				{/if}
-				<Sidebar.MenuItem>
-					<Sidebar.MenuButton
-						class="text-sidebar-foreground/70"
-						tooltipContent="New project"
-						onclick={() => (creating = true)}
-					>
-						<Plus />
-						<span>New project</span>
-					</Sidebar.MenuButton>
-				</Sidebar.MenuItem>
-			</Sidebar.Menu>
-		</Sidebar.Group>
+				</Sidebar.Menu>
+			</Sidebar.Group>
+		{/if}
 	</Sidebar.Content>
 
 	<Sidebar.Footer>
@@ -204,6 +215,11 @@
 					>
 						<DropdownMenu.Item onSelect={() => goto(resolve('/settings'))}>
 							<Settings /> Settings and API keys
+						</DropdownMenu.Item>
+						<DropdownMenu.Item
+							onSelect={() => goto(resolve('/docs/[...slug]', { slug: '' }))}
+						>
+							<BookOpen /> Documentation
 						</DropdownMenu.Item>
 						<DropdownMenu.Item onSelect={() => goto(resolve('/about'))}>
 							<Info /> About

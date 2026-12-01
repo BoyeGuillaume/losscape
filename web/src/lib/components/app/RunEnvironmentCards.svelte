@@ -4,7 +4,6 @@
 	import { apiFetch } from '#lib/api/client.js';
 	import type { RunEnvironment } from '#lib/api/types.js';
 	import { buttonVariants } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import ErrorCard from './ErrorCard.svelte';
@@ -116,19 +115,19 @@
 	const kb = (bytes: number) => (bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 1024)} KB`);
 </script>
 
-<Card.Root>
-	<Card.Header><Card.Title>System</Card.Title></Card.Header>
-	<Card.Content><KeyValueList rows={system} mono={false} empty="Not captured." /></Card.Content>
-</Card.Root>
+<section class="section">
+	<header class="section-head"><h2 class="section-title">System</h2></header>
+	<div><KeyValueList rows={system} mono={false} empty="Not captured." /></div>
+</section>
 
-<Card.Root>
-	<Card.Header><Card.Title>Software</Card.Title></Card.Header>
-	<Card.Content><KeyValueList rows={software} empty="Not captured." /></Card.Content>
-</Card.Root>
+<section class="section">
+	<header class="section-head"><h2 class="section-title">Software</h2></header>
+	<div><KeyValueList rows={software} empty="Not captured." /></div>
+</section>
 
-<Card.Root>
-	<Card.Header class="flex-row items-center justify-between gap-2">
-		<Card.Title>Code</Card.Title>
+<section class="section">
+	<header class="section-head">
+		<h2 class="section-title">Code</h2>
 		{#if env.git?.diff_bytes}
 			<Dialog.Root bind:open={diffOpen}>
 				<Dialog.Trigger class={buttonVariants({ variant: 'outline', size: 'sm' })}>
@@ -175,32 +174,32 @@
 				</Dialog.Content>
 			</Dialog.Root>
 		{/if}
-	</Card.Header>
-	<Card.Content><KeyValueList rows={code} empty="Not a git repository." /></Card.Content>
-</Card.Root>
+	</header>
+	<div><KeyValueList rows={code} empty="Not a git repository." /></div>
+</section>
 
 {#if slurm.length}
-	<Card.Root>
-		<Card.Header><Card.Title>Slurm job</Card.Title></Card.Header>
-		<Card.Content><KeyValueList rows={slurm} /></Card.Content>
-	</Card.Root>
+	<section class="section">
+		<header class="section-head"><h2 class="section-title">Slurm job</h2></header>
+		<div><KeyValueList rows={slurm} /></div>
+	</section>
 {/if}
 
-<Card.Root>
-	<Card.Header class="flex-row items-center justify-between gap-2">
-		<Card.Title
-			>Packages <span class="font-normal text-muted-foreground tabular-nums"
+<section class="section">
+	<header class="section-head">
+		<h2 class="section-title">
+			Packages <span class="font-normal text-muted-foreground tabular-nums"
 				>{env.packages?.length ?? 0}</span
-			></Card.Title
-		>
+			>
+		</h2>
 		<Input
 			class="h-8 max-w-48"
 			placeholder="Filter"
 			aria-label="Filter packages"
 			bind:value={packageQuery}
 		/>
-	</Card.Header>
-	<Card.Content>
+	</header>
+	<div>
 		{#if !env.packages?.length}
 			<p class="text-sm text-muted-foreground">Not captured.</p>
 		{:else}
@@ -212,15 +211,15 @@
 				{/each}
 			</ul>
 		{/if}
-	</Card.Content>
-</Card.Root>
+	</div>
+</section>
 
-<Card.Root>
-	<Card.Header><Card.Title>Environment variables</Card.Title></Card.Header>
-	<Card.Content>
+<section class="section">
+	<header class="section-head"><h2 class="section-title">Environment variables</h2></header>
+	<div>
 		<KeyValueList
 			rows={Object.entries(env.env ?? {})}
 			empty="None of the recorded ones (CUDA_*, NCCL_*, HF_*, RANK, …) were set."
 		/>
-	</Card.Content>
-</Card.Root>
+	</div>
+</section>

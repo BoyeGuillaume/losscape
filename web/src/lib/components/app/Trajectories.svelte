@@ -115,7 +115,7 @@
 	const xName = $derived(registry.describe(xKey).label || xKey);
 </script>
 
-<div class={['grid gap-4', CHART_COLUMNS[appearance.current.columns].grid]}>
+<div class={['panels', CHART_COLUMNS[appearance.current.columns].grid]}>
 	{#each plots as p (p.key)}
 		<DotChart
 			metric={p.key}

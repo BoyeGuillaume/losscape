@@ -8,7 +8,6 @@
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
@@ -72,14 +71,14 @@
 	}
 </script>
 
-<Card.Root>
-	<Card.Header>
-		<Card.Title>Users</Card.Title>
-		<Card.Description>
+<section class="section split">
+	<header class="section-head">
+		<h2 class="section-title">Users</h2>
+		<div class="section-description">
 			Everyone with an account here{accounts.data ? ` (${accounts.data.length})` : ''}.
-		</Card.Description>
-	</Card.Header>
-	<Card.Content>
+		</div>
+	</header>
+	<div class="grid gap-3">
 		{#if accounts.error}
 			<ErrorCard error={accounts.error} what="accounts" retry={accounts.refresh} />
 		{:else if !accounts.data}
@@ -185,8 +184,8 @@
 				</EmptyCard>
 			{/if}
 		{/if}
-	</Card.Content>
-</Card.Root>
+	</div>
+</section>
 
 <AlertDialog.Root open={deleting !== null} onOpenChange={(open) => !open && (deleting = null)}>
 	<AlertDialog.Content>

@@ -232,7 +232,7 @@ data keeps its own. A **Times** factor rescales it too: `0.01` for a percent log
 shown as 0–1.
 
 - **In one run**: on its page, a chart's settings menu, **Rename in this run…**. The run's
-  Overview tab lists its renames, to edit or undo.
+  Environment tab lists its renames, to edit or undo.
 - **In many runs**: on the metric's page, **Rename in runs…**: in the picked runs, every run
   that logged it, or the runs matching a filter (same syntax as the
   [runs table](runs.md#filtering)). **Undo in N runs** puts the logged name back.

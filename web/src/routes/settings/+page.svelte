@@ -14,7 +14,6 @@
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -25,7 +24,6 @@
 	import PasswordStrength from '#lib/components/app/PasswordStrength.svelte';
 	import CodeBlock from '#lib/components/app/CodeBlock.svelte';
 	import NotificationSettings from '#lib/components/app/NotificationSettings.svelte';
-	import SectionNav from '#lib/components/app/SectionNav.svelte';
 	import UserAvatar from '#lib/components/app/UserAvatar.svelte';
 	import { notifyError, withToast } from '#lib/notify.js';
 
@@ -203,310 +201,285 @@
 	}
 </script>
 
-<div class="lg:grid lg:grid-cols-[10rem_minmax(0,1fr)] lg:gap-10">
-	<SectionNav
-		items={[
-			{ id: 'profile', label: 'Profile' },
-			{ id: 'notifications', label: 'Notifications' },
-			{ id: 'api-keys', label: 'API keys' },
-			{ id: 'security', label: 'Password and sign-in' }
-		]}
-	/>
-	<div class="grid min-w-0 gap-6">
-		{#if settings.data?.admin_claimable && !auth.user?.is_admin}
-			<Card.Root class="border-amber-500/40">
-				<Card.Header>
-					<Card.Title>This server has no administrator</Card.Title>
-					<Card.Description>
-						To become it, enter the setup token from the server's log (or its
-						<code class="font-mono text-xs">LOSSCAPE_SETUP_TOKEN</code>). Without it,
-						nobody can.
-					</Card.Description>
-				</Card.Header>
-				<Card.Content>
-					<form class="flex flex-wrap gap-2" onsubmit={claimAdmin}>
-						<Input
-							class="max-w-sm font-mono"
-							autocomplete="off"
-							spellcheck={false}
-							placeholder="Setup token"
-							aria-label="Setup token"
-							bind:value={setupToken}
-						/>
-						<Button type="submit" disabled={!setupToken.trim()}
-							>Become administrator</Button
-						>
-					</form>
-				</Card.Content>
-			</Card.Root>
-		{/if}
-
-		<Card.Root id="profile" class="scroll-mt-20">
-			<Card.Header>
-				<Card.Title>Profile</Card.Title>
-				<Card.Description
-					>How you appear to the people you share projects with.</Card.Description
-				>
-			</Card.Header>
-			<Card.Content>
-				<div class="grid gap-5 sm:grid-cols-[auto_1fr] sm:gap-8">
-					<div class="grid justify-items-center gap-3">
-						<UserAvatar
-							class="size-24 text-3xl"
-							name={displayName.trim() || auth.user?.username || ''}
-							src={auth.user?.avatar_url}
-						/>
-						<div class="flex gap-1">
-							<Button variant="outline" size="sm" onclick={() => fileInput?.click()}>
-								<ImageUp />
-								{auth.user?.avatar_url ? 'Change' : 'Upload picture'}
-							</Button>
-							{#if auth.user?.avatar_url}
-								<Button variant="ghost" size="sm" onclick={removePicture}
-									>Remove</Button
-								>
-							{/if}
-						</div>
-						<input
-							bind:this={fileInput}
-							type="file"
-							accept="image/png,image/jpeg,image/webp"
-							class="hidden"
-							aria-label="Profile picture file"
-							onchange={pick}
-						/>
-					</div>
-					<form class="grid content-start gap-4" onsubmit={saveProfile}>
-						<div class="grid gap-1.5">
-							<Label for="display-name">Display name</Label>
-							<Input
-								id="display-name"
-								maxlength={64}
-								placeholder={auth.user?.username}
-								bind:value={displayName}
-							/>
-							<p class="text-xs text-muted-foreground">
-								Leave empty to show your username (@{auth.user?.username}). Without
-								a picture, your initials are shown on a color picked from your name.
-							</p>
-						</div>
-						<Button type="submit" class="justify-self-start" disabled={!profileChanged}
-							>Save name</Button
-						>
-					</form>
+<div class="grid min-w-0 gap-6">
+	{#if settings.data?.admin_claimable && !auth.user?.is_admin}
+		<section class="section split notice">
+			<header class="section-head">
+				<h2 class="section-title">This server has no administrator</h2>
+				<div class="section-description">
+					To become it, enter the setup token from the server's log (or its
+					<code class="font-mono text-xs">LOSSCAPE_SETUP_TOKEN</code>). Without it, nobody
+					can.
 				</div>
-			</Card.Content>
-		</Card.Root>
+			</header>
+			<div>
+				<form class="flex flex-wrap gap-2" onsubmit={claimAdmin}>
+					<Input
+						class="max-w-sm font-mono"
+						autocomplete="off"
+						spellcheck={false}
+						placeholder="Setup token"
+						aria-label="Setup token"
+						bind:value={setupToken}
+					/>
+					<Button type="submit" disabled={!setupToken.trim()}>Become administrator</Button
+					>
+				</form>
+			</div>
+		</section>
+	{/if}
 
-		<NotificationSettings />
-
-		<Card.Root id="api-keys" class="scroll-mt-20">
-			<Card.Header>
-				<Card.Title>API keys</Card.Title>
-				<Card.Description>
-					The Python SDK authenticates with an API key. A key acts as you: it can log runs
-					to every project where you are an editor or owner. Keys are shown once and
-					stored only as a hash.
-				</Card.Description>
-			</Card.Header>
-			<Card.Content class="grid gap-4">
-				<form class="flex flex-wrap items-end gap-2" onsubmit={createKey}>
-					<div class="grid min-w-56 flex-1 gap-1.5">
-						<Label for="key-name">New key name</Label>
+	<section id="profile" class="section split scroll-mt-20">
+		<header class="section-head">
+			<h2 class="section-title">Profile</h2>
+			<div class="section-description">
+				How you appear to the people you share projects with.
+			</div>
+		</header>
+		<div>
+			<div class="grid gap-5 sm:grid-cols-[auto_1fr] sm:gap-8">
+				<div class="grid justify-items-center gap-3">
+					<UserAvatar
+						class="size-24 text-3xl"
+						name={displayName.trim() || auth.user?.username || ''}
+						src={auth.user?.avatar_url}
+					/>
+					<div class="flex gap-1">
+						<Button variant="outline" size="sm" onclick={() => fileInput?.click()}>
+							<ImageUp />
+							{auth.user?.avatar_url ? 'Change' : 'Upload picture'}
+						</Button>
+						{#if auth.user?.avatar_url}
+							<Button variant="ghost" size="sm" onclick={removePicture}>Remove</Button
+							>
+						{/if}
+					</div>
+					<input
+						bind:this={fileInput}
+						type="file"
+						accept="image/png,image/jpeg,image/webp"
+						class="hidden"
+						aria-label="Profile picture file"
+						onchange={pick}
+					/>
+				</div>
+				<form class="grid content-start gap-4" onsubmit={saveProfile}>
+					<div class="grid gap-1.5">
+						<Label for="display-name">Display name</Label>
 						<Input
-							id="key-name"
-							placeholder="e.g. laptop, cluster, CI"
-							maxlength={100}
-							bind:value={keyName}
+							id="display-name"
+							maxlength={64}
+							placeholder={auth.user?.username}
+							bind:value={displayName}
+						/>
+						<p class="text-xs text-muted-foreground">
+							Leave empty to show your username (@{auth.user?.username}). Without a
+							picture, your initials are shown on a color picked from your name.
+						</p>
+					</div>
+					<Button type="submit" class="justify-self-start" disabled={!profileChanged}
+						>Save name</Button
+					>
+				</form>
+			</div>
+		</div>
+	</section>
+
+	<NotificationSettings />
+
+	<section id="api-keys" class="section split scroll-mt-20">
+		<header class="section-head">
+			<h2 class="section-title">API keys</h2>
+			<div class="section-description">
+				The Python SDK authenticates with an API key. A key acts as you: it can log runs to
+				every project where you are an editor or owner. Keys are shown once and stored only
+				as a hash.
+			</div>
+		</header>
+		<div class="grid gap-4">
+			<form class="flex flex-wrap items-end gap-2" onsubmit={createKey}>
+				<div class="grid min-w-56 flex-1 gap-1.5">
+					<Label for="key-name">New key name</Label>
+					<Input
+						id="key-name"
+						placeholder="e.g. laptop, cluster, CI"
+						maxlength={100}
+						bind:value={keyName}
+					/>
+				</div>
+				<Button type="submit" disabled={!keyName.trim()}><Plus /> Create key</Button>
+			</form>
+
+			{#if keys.data?.length}
+				<div class="overflow-x-auto rounded-lg border">
+					<Table.Root>
+						<Table.Header>
+							<Table.Row>
+								<Table.Head>Name</Table.Head>
+								<Table.Head>Key</Table.Head>
+								<Table.Head>Created</Table.Head>
+								<Table.Head>Last used</Table.Head>
+								<Table.Head class="w-0"></Table.Head>
+							</Table.Row>
+						</Table.Header>
+						<Table.Body>
+							{#each keys.data as key (key.id)}
+								<Table.Row>
+									<Table.Cell class="font-medium">{key.name}</Table.Cell>
+									<Table.Cell class="font-mono text-xs text-muted-foreground"
+										>{key.prefix}…</Table.Cell
+									>
+									<Table.Cell class="text-muted-foreground"
+										>{timeAgo(key.created_at_ms)}</Table.Cell
+									>
+									<Table.Cell class="text-muted-foreground">
+										{key.last_used_at_ms
+											? timeAgo(key.last_used_at_ms)
+											: 'Never'}
+									</Table.Cell>
+									<Table.Cell>
+										<AlertDialog.Root>
+											<AlertDialog.Trigger
+												class={buttonVariants({
+													variant: 'ghost',
+													size: 'icon-sm'
+												})}
+												aria-label={`Revoke ${key.name}`}
+											>
+												<Trash2 />
+											</AlertDialog.Trigger>
+											<AlertDialog.Content>
+												<AlertDialog.Header>
+													<AlertDialog.Title
+														>Revoke “{key.name}”?</AlertDialog.Title
+													>
+													<AlertDialog.Description>
+														Anything using this key stops being able to
+														log runs immediately.
+													</AlertDialog.Description>
+												</AlertDialog.Header>
+												<AlertDialog.Footer>
+													<AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+													<AlertDialog.Action
+														class={buttonVariants({
+															variant: 'destructive'
+														})}
+														onclick={() => revoke(key)}
+														>Revoke</AlertDialog.Action
+													>
+												</AlertDialog.Footer>
+											</AlertDialog.Content>
+										</AlertDialog.Root>
+									</Table.Cell>
+								</Table.Row>
+							{/each}
+						</Table.Body>
+					</Table.Root>
+				</div>
+			{:else if keys.data}
+				<p class="text-sm text-muted-foreground">No API keys yet.</p>
+			{/if}
+		</div>
+	</section>
+
+	<section id="security" class="section split scroll-mt-20">
+		<header class="section-head">
+			<h2 class="section-title">
+				{auth.user?.has_password ? 'Change password' : 'Set a password'}
+			</h2>
+			<div class="section-description">
+				Other browsers you are signed in on are signed out.
+			</div>
+		</header>
+		<div>
+			<form class="grid max-w-md gap-3" onsubmit={changePassword}>
+				{#if auth.user?.has_password}
+					<div class="grid gap-1.5">
+						<Label for="current">Current password</Label>
+						<Input
+							id="current"
+							type="password"
+							autocomplete="current-password"
+							required
+							bind:value={current}
 						/>
 					</div>
-					<Button type="submit" disabled={!keyName.trim()}><Plus /> Create key</Button>
-				</form>
-
-				{#if keys.data?.length}
-					<div class="overflow-x-auto rounded-lg border">
-						<Table.Root>
-							<Table.Header>
-								<Table.Row>
-									<Table.Head>Name</Table.Head>
-									<Table.Head>Key</Table.Head>
-									<Table.Head>Created</Table.Head>
-									<Table.Head>Last used</Table.Head>
-									<Table.Head class="w-0"></Table.Head>
-								</Table.Row>
-							</Table.Header>
-							<Table.Body>
-								{#each keys.data as key (key.id)}
-									<Table.Row>
-										<Table.Cell class="font-medium">{key.name}</Table.Cell>
-										<Table.Cell class="font-mono text-xs text-muted-foreground"
-											>{key.prefix}…</Table.Cell
-										>
-										<Table.Cell class="text-muted-foreground"
-											>{timeAgo(key.created_at_ms)}</Table.Cell
-										>
-										<Table.Cell class="text-muted-foreground">
-											{key.last_used_at_ms
-												? timeAgo(key.last_used_at_ms)
-												: 'Never'}
-										</Table.Cell>
-										<Table.Cell>
-											<AlertDialog.Root>
-												<AlertDialog.Trigger
-													class={buttonVariants({
-														variant: 'ghost',
-														size: 'icon-sm'
-													})}
-													aria-label={`Revoke ${key.name}`}
-												>
-													<Trash2 />
-												</AlertDialog.Trigger>
-												<AlertDialog.Content>
-													<AlertDialog.Header>
-														<AlertDialog.Title
-															>Revoke “{key.name}”?</AlertDialog.Title
-														>
-														<AlertDialog.Description>
-															Anything using this key stops being able
-															to log runs immediately.
-														</AlertDialog.Description>
-													</AlertDialog.Header>
-													<AlertDialog.Footer>
-														<AlertDialog.Cancel
-															>Cancel</AlertDialog.Cancel
-														>
-														<AlertDialog.Action
-															class={buttonVariants({
-																variant: 'destructive'
-															})}
-															onclick={() => revoke(key)}
-															>Revoke</AlertDialog.Action
-														>
-													</AlertDialog.Footer>
-												</AlertDialog.Content>
-											</AlertDialog.Root>
-										</Table.Cell>
-									</Table.Row>
-								{/each}
-							</Table.Body>
-						</Table.Root>
-					</div>
-				{:else if keys.data}
-					<p class="text-sm text-muted-foreground">No API keys yet.</p>
 				{/if}
-			</Card.Content>
-		</Card.Root>
-
-		<div id="security" class="grid scroll-mt-20 gap-6 md:grid-cols-2">
-			<Card.Root>
-				<Card.Header>
-					<Card.Title
-						>{auth.user?.has_password
-							? 'Change password'
-							: 'Set a password'}</Card.Title
-					>
-					<Card.Description>
-						Other browsers you are signed in on are signed out.
-					</Card.Description>
-				</Card.Header>
-				<Card.Content>
-					<form class="grid gap-3" onsubmit={changePassword}>
-						{#if auth.user?.has_password}
-							<div class="grid gap-1.5">
-								<Label for="current">Current password</Label>
-								<Input
-									id="current"
-									type="password"
-									autocomplete="current-password"
-									required
-									bind:value={current}
-								/>
-							</div>
-						{/if}
-						<div class="grid gap-1.5">
-							<Label for="new">New password</Label>
-							<Input
-								id="new"
-								type="password"
-								autocomplete="new-password"
-								required
-								bind:value={next}
-							/>
-							<PasswordStrength
-								password={next}
-								personal={[
-									auth.user?.username ?? '',
-									auth.user?.display_name ?? ''
-								]}
-							/>
-						</div>
-						<div class="grid gap-1.5">
-							<Label for="repeat">Repeat new password</Label>
-							<Input
-								id="repeat"
-								type="password"
-								autocomplete="new-password"
-								required
-								bind:value={repeat}
-							/>
-						</div>
-						{#if mismatch}
-							<p class="text-sm text-destructive" role="alert">
-								The new passwords do not match.
-							</p>
-						{/if}
-						<Button
-							type="submit"
-							class="justify-self-start"
-							disabled={!next || !repeat || mismatch}
-						>
-							Save password
-						</Button>
-					</form>
-				</Card.Content>
-			</Card.Root>
-
-			<Card.Root>
-				<Card.Header>
-					<Card.Title>Linked accounts</Card.Title>
-					<Card.Description
-						>Sign in with an external account instead of a password.</Card.Description
-					>
-				</Card.Header>
-				<Card.Content class="grid gap-2">
-					{#each settings.data?.providers ?? [] as provider (provider.id)}
-						<div
-							class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2"
-						>
-							<span class="text-sm font-medium">{provider.name}</span>
-							{#if auth.user?.identities.includes(provider.id)}
-								<span
-									class="inline-flex items-center gap-1 text-sm text-state-finished"
-								>
-									<Check class="size-4" /> Linked
-								</span>
-							{:else}
-								<!-- A server endpoint, not an app route: full navigation to the provider. -->
-								<!-- eslint-disable svelte/no-navigation-without-resolve -->
-								<a
-									class={buttonVariants({ variant: 'outline', size: 'sm' })}
-									href={`/api/v1/auth/oauth/${encodeURIComponent(provider.id)}/start?return_to=/settings`}
-									data-sveltekit-reload>Link</a
-								>
-								<!-- eslint-enable svelte/no-navigation-without-resolve -->
-							{/if}
-						</div>
-					{:else}
-						<p class="text-sm text-muted-foreground">
-							No external sign-in is configured on this server (<code
-								class="font-mono text-xs">LOSSCAPE_OAUTH</code
-							>).
-						</p>
-					{/each}
-				</Card.Content>
-			</Card.Root>
+				<div class="grid gap-1.5">
+					<Label for="new">New password</Label>
+					<Input
+						id="new"
+						type="password"
+						autocomplete="new-password"
+						required
+						bind:value={next}
+					/>
+					<PasswordStrength
+						password={next}
+						personal={[auth.user?.username ?? '', auth.user?.display_name ?? '']}
+					/>
+				</div>
+				<div class="grid gap-1.5">
+					<Label for="repeat">Repeat new password</Label>
+					<Input
+						id="repeat"
+						type="password"
+						autocomplete="new-password"
+						required
+						bind:value={repeat}
+					/>
+				</div>
+				{#if mismatch}
+					<p class="text-sm text-destructive" role="alert">
+						The new passwords do not match.
+					</p>
+				{/if}
+				<Button
+					type="submit"
+					class="justify-self-start"
+					disabled={!next || !repeat || mismatch}
+				>
+					Save password
+				</Button>
+			</form>
 		</div>
-	</div>
+	</section>
+
+	<section class="section split">
+		<header class="section-head">
+			<h2 class="section-title">Linked accounts</h2>
+			<div class="section-description">
+				Sign in with an external account instead of a password.
+			</div>
+		</header>
+		<div class="grid gap-2">
+			{#each settings.data?.providers ?? [] as provider (provider.id)}
+				<div class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
+					<span class="text-sm font-medium">{provider.name}</span>
+					{#if auth.user?.identities.includes(provider.id)}
+						<span class="inline-flex items-center gap-1 text-sm text-state-finished">
+							<Check class="size-4" /> Linked
+						</span>
+					{:else}
+						<!-- A server endpoint, not an app route: full navigation to the provider. -->
+						<!-- eslint-disable svelte/no-navigation-without-resolve -->
+						<a
+							class={buttonVariants({ variant: 'outline', size: 'sm' })}
+							href={`/api/v1/auth/oauth/${encodeURIComponent(provider.id)}/start?return_to=/settings`}
+							data-sveltekit-reload>Link</a
+						>
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					{/if}
+				</div>
+			{:else}
+				<p class="text-sm text-muted-foreground">
+					No external sign-in is configured on this server (<code
+						class="font-mono text-xs">LOSSCAPE_OAUTH</code
+					>).
+				</p>
+			{/each}
+		</div>
+	</section>
 </div>
 
 <Dialog.Root open={created !== null} onOpenChange={(open) => !open && (created = null)}>

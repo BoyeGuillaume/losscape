@@ -209,7 +209,7 @@
 					<Command.Item
 						value={`project:${p.name}`}
 						onSelect={() =>
-							go(resolve('/p/[project]/(tabs)/runs', { project: p.name }))}
+							go(resolve('/p/[project]/(tabs)/overview', { project: p.name }))}
 					>
 						<FolderKanban />
 						<span class="min-w-0 flex-1 truncate">{p.name}</span>

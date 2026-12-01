@@ -496,7 +496,7 @@
 				<span class="text-xs tabular-nums">{sectionKeys.length}</span>
 			</button>
 			{#if open}
-				<div class={['grid gap-4', CHART_COLUMNS[appearance.current.columns].grid]}>
+				<div class={['panels', CHART_COLUMNS[appearance.current.columns].grid]}>
 					{#each sectionKeys as key (key)}
 						<MetricChart
 							{highlight}
@@ -545,7 +545,7 @@
 						<span class="text-xs tabular-nums">{families.length}</span>
 					</button>
 					{#if open}
-						<div class={['grid gap-4', CHART_COLUMNS[appearance.current.columns].grid]}>
+						<div class={['panels', CHART_COLUMNS[appearance.current.columns].grid]}>
 							{#each families as f (f.def.name)}
 								<FamilyChart def={f.def} members={f.members} {series} {summaryOf} />
 							{/each}

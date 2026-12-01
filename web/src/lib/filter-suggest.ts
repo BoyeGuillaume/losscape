@@ -79,6 +79,7 @@ function fieldSuggestions(typed: string, catalog: Catalog): Suggestion[] {
 		{ insert: 'alias:', label: 'alias:', detail: 'e.g. @best' },
 		{ insert: 'group:', label: 'group:', detail: 'run group' },
 		{ insert: 'steps', label: 'steps', detail: 'steps logged' },
+		{ insert: 'created:', label: 'created:', detail: 'started, e.g. 2026-11-12' },
 		...catalog.config.map((s) => ({
 			insert: `config.${s.key}`,
 			label: `config.${s.key}`,

@@ -80,6 +80,7 @@ The fields:
 | `group` | its group |
 | `id` | its id, without dashes |
 | `steps` | steps logged |
+| `created` | when it started, in your time zone, as `2026-11-12 14:05` |
 | `config.<key>` | a config value: `config.optimizer.lr` |
 | `summary.<key>` | a summary value: `summary.val/acc` |
 
@@ -90,6 +91,10 @@ config has `lr`.
 - Values are numbers, `true`, `false`, `null`, words, or "quoted text" (`\"` for a quote
   inside).
 - `tag:x` and `tag=x` mean one of the run's tags is `x`; `tag!=x` means none is.
+- Dates compare: `created:2026-11-12` is the runs started that day (`created:2026-11` that
+  month), `created:2026-11-10..2026-11-18` those started from one day to the other (both
+  included), and `created >= 2026-11-01` those since. A time has a space, so it goes in quotes:
+  `created < "2026-11-12 14:00"`.
 - A run without the field doesn't match, except with `!=`. `config.seed = null` finds the runs
   without it.
 - A word alone searches names, groups, tags and aliases: `falcon`.
@@ -193,20 +198,28 @@ Deleting the project deletes all of them.
 
 ## A run's page
 
-Click a run's name to open it. The top of the page shows its name and state, when it started,
-how long it ran, its steps, group, machine and git commit (with `*` when there were
-uncommitted changes), then its tags and aliases. Editors add tags with the tag button, and
-remove one with its cross.
+Click a run's name to open it. The top of the page shows its name and state, when it started
+and how long it ran. Beside its tabs, a column about the run:
 
-On the right:
+- **Results**: its important metrics.
+- **Tags and aliases**. Editors add tags with the tag button and remove one with its cross,
+  and add aliases.
+- **Run**: when it started and ended (or was last heard from, while it runs), steps, exit
+  code, group, checkpoints.
+- **Machine**: host, GPUs, Python and SDK versions.
+- **Code**: git branch, commit (**changed** when there were uncommitted changes) and
+  repository.
+- **Notes**, if it has any.
+
+On a narrow screen, that column is under the tabs' content.
+
+At the top right:
 
 - **Add to compare** picks the run for the Compare tab (**In compare** once picked).
 - **Mute** stops [notifications](notifications.md) about this run, for you (**Muted** once it
   is).
 - **Abort**, while it runs, and **Archive** or **Restore**, for editors.
 - The run's id: click to copy it.
-
-The metrics marked important show as figures above the **Charts** and **Overview** tabs.
 
 ### Charts
 
@@ -257,9 +270,9 @@ important, delete them, or clean up a run with **Clean up**. How to save them, a
 are, is in [Checkpoints](../sdk/checkpoints.md). How long a project keeps them is set in its
 [settings](projects.md#checkpoint-retention).
 
-### Overview
+### Environment
 
-Cards about the run:
+All that was recorded about the run:
 
 - **Renamed metrics**, if it has any: logged name, shown name, and factor.
 - **Run**: id, created and finished times, exit code, group, aliases and notes.

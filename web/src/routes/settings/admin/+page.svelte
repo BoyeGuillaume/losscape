@@ -10,7 +10,6 @@
 	import EmptyCard from '#lib/components/app/EmptyCard.svelte';
 	import ErrorCard from '#lib/components/app/ErrorCard.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.js';
@@ -67,10 +66,10 @@
 	/>
 {:else}
 	<div class="grid gap-6">
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Project requests</Card.Title>
-				<Card.Description>
+		<section class="section split">
+			<header class="section-head">
+				<h2 class="section-title">Project requests</h2>
+				<div class="section-description">
 					{#if settings.data?.project_approval}
 						New projects take your approval on this server (<code
 							class="font-mono text-xs">LOSSCAPE_PROJECTS=approval</code
@@ -80,9 +79,9 @@
 						<code class="font-mono text-xs">LOSSCAPE_PROJECTS=approval</code> for them to
 						take your approval.
 					{/if}
-				</Card.Description>
-			</Card.Header>
-			<Card.Content>
+				</div>
+			</header>
+			<div>
 				{#if requests.error}
 					<ErrorCard
 						error={requests.error}
@@ -130,8 +129,8 @@
 						{/each}
 					</ul>
 				{/if}
-			</Card.Content>
-		</Card.Root>
+			</div>
+		</section>
 
 		<AdminUsers />
 	</div>

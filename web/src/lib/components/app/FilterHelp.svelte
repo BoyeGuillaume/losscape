@@ -21,6 +21,8 @@
 			<dd>any config or summary key</dd>
 			<dt class="font-mono text-foreground">tag:baseline</dt>
 			<dd>also state:, alias:, group:, name:</dd>
+			<dt class="font-mono text-foreground">created:2026-11-12</dt>
+			<dd>started that day; also created &gt;= 2026-11</dd>
 			<dt class="font-mono text-foreground">name ~ "^bert"</dt>
 			<dd>regular expression</dd>
 			<dt class="font-mono text-foreground">a or (b and not c)</dt>

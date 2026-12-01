@@ -8,7 +8,6 @@
 	import { ApiError, apiJson } from '#lib/api/client.js';
 	import type { ProjectInfo } from '#lib/api/types.js';
 	import ErrorCard from '#lib/components/app/ErrorCard.svelte';
-	import UnderlineTabs from '#lib/components/app/UnderlineTabs.svelte';
 	import { buttonVariants } from '#lib/components/ui/button/index.js';
 	import { poll } from '#lib/poll.svelte.js';
 	import { nav } from '#lib/nav.svelte.js';
@@ -52,6 +51,8 @@
 		}
 	]);
 	const current = $derived(page.route.id?.replace('/p/[project]/(tabs)', '') ?? '');
+	/** The part of the project shown (the sidebar goes from one to another). */
+	const section = $derived(tabs.find((t) => current === t.route));
 	/** A metric's page links back to where it was opened from (a chart), or to the list. */
 	const onMetricPage = $derived(current === '/metrics/[...name]');
 	// A run opened from the overview goes back there, also after a look at one of its metrics.
@@ -75,7 +76,8 @@
 </script>
 
 {#snippet content()}
-	<header class="mb-5">
+	<!-- The Overview has a header of its own: the project at a glance. -->
+	<header class={section?.route === '/overview' ? 'contents' : 'mb-6'}>
 		{#if onMetricPage}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved where it was set -->
 			<a
@@ -87,13 +89,13 @@
 			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/if}
-		<h1 class="text-2xl font-semibold tracking-tight">{project}</h1>
-		<UnderlineTabs
-			class="mt-3"
-			label="Project"
-			items={tabs.map((t) => ({ id: t.route, label: t.label, href: t.href }))}
-			current={tabs.find((t) => current.startsWith(t.route))?.route ?? ''}
-		/>
+		{#if section && section.route !== '/overview'}
+			<a
+				href={resolve('/p/[project]/(tabs)/overview', { project })}
+				class="text-sm text-muted-foreground hover:text-foreground">{project}</a
+			>
+			<h1 class="text-2xl font-semibold tracking-tight">{section.label}</h1>
+		{/if}
 	</header>
 	{@render children()}
 {/snippet}

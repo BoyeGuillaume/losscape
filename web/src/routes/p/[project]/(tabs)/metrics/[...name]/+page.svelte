@@ -21,7 +21,6 @@
 	import MetricSettings from '#lib/components/app/MetricSettings.svelte';
 	import RenameMetricDialog from '#lib/components/app/RenameMetricDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import * as Card from '#lib/components/ui/card/index.js';
 	import { withMetrics } from '#lib/metrics/apply.js';
 	import { match } from '#lib/metrics/pattern.js';
 	import { projectMetrics } from '#lib/metrics/store.svelte.js';
@@ -210,38 +209,40 @@
 
 	{#if computed}
 		<!-- Above the preview, which appears as it's typed. Not clipped: suggestions reach past it. -->
-		<Card.Root class="overflow-visible">
-			<Card.Header>
-				<Card.Title>Definition</Card.Title>
-				{#if !canEdit}<Card.Description>Only editors can change it.</Card.Description>{/if}
+		<section class="section overflow-visible">
+			<header class="section-head">
+				<h2 class="section-title">Definition</h2>
+				{#if !canEdit}<div class="section-description">
+						Only editors can change it.
+					</div>{/if}
 				{#if canEdit}
-					<Card.Action>
+					<div data-slot="section-action">
 						<Button variant="outline" size="sm" onclick={deleteComputed}>
 							<Trash2 /> Delete
 						</Button>
-					</Card.Action>
+					</div>
 				{/if}
-			</Card.Header>
-			<Card.Content>
+			</header>
+			<div>
 				<ComputedDefinition {name} {canEdit} {keys} onRename={showRenamed} />
-			</Card.Content>
-		</Card.Root>
+			</div>
+		</section>
 	{/if}
 
 	{#if !group}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Preview</Card.Title>
-				<Card.Description>
+		<section class="section">
+			<header class="section-head">
+				<h2 class="section-title">Preview</h2>
+				<div class="section-description">
 					{#if computed && !own?.spec.expression?.trim()}Shows up here once it has a
 						formula.{:else if !list?.runs}Loading runs…{:else if series.length}The {series.length}
 						latest
 						{series.length === 1 ? 'run' : 'runs'}{isSystem ? '' : ' with it'}; settings
 						below apply here at once.{:else}No run has it yet.{/if}
-				</Card.Description>
-			</Card.Header>
+				</div>
+			</header>
 			{#if series.length}
-				<Card.Content>
+				<div>
 					<div class="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
 						{#each series as s (s.id)}
 							<span class="inline-flex items-center gap-1.5">
@@ -264,15 +265,15 @@
 						renames={(id) => runById.get(id)}
 						only={name}
 					/>
-				</Card.Content>
+				</div>
 			{/if}
-		</Card.Root>
+		</section>
 	{/if}
 
-	<Card.Root>
-		<Card.Header>
-			<Card.Title>Settings</Card.Title>
-			<Card.Description>
+	<section class="section">
+		<header class="section-head">
+			<h2 class="section-title">Settings</h2>
+			<div class="section-description">
 				{#if group}
 					They apply to every metric under <span class="font-mono">{prefix}</span>, unless
 					the metric sets its own. Auto keeps the defaults.
@@ -280,19 +281,19 @@
 					Auto keeps what it gets from its group or the defaults (shown in brackets).
 				{/if}
 				{#if !canEdit}Only editors can change them.{/if}
-			</Card.Description>
-		</Card.Header>
-		<Card.Content>
+			</div>
+		</header>
+		<div>
 			<MetricSettings {name} {canEdit} />
-		</Card.Content>
-	</Card.Root>
+		</div>
+	</section>
 
 	{#if group}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Metrics in {prefix}</Card.Title>
-			</Card.Header>
-			<Card.Content>
+		<section class="section">
+			<header class="section-head">
+				<h2 class="section-title">Metrics in {prefix}</h2>
+			</header>
+			<div>
 				<ul class="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
 					{#each members as member (member)}
 						<li>
@@ -306,13 +307,13 @@
 						<li class="text-sm text-muted-foreground">None logged yet.</li>
 					{/each}
 				</ul>
-			</Card.Content>
-		</Card.Root>
+			</div>
+		</section>
 	{:else}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Runs</Card.Title>
-				<Card.Description>
+		<section class="section">
+			<header class="section-head">
+				<h2 class="section-title">Runs</h2>
+				<div class="section-description">
 					{#if !list?.runs}Loading…{:else if isSystem}
 						Sampled every 5 seconds while a run is going, unless it turned system
 						metrics off.
@@ -324,17 +325,17 @@
 									>{f.name}</span
 								>{/each}{/if}.
 					{/if}
-				</Card.Description>
+				</div>
 				{#if canEdit && !computed}
-					<Card.Action>
+					<div data-slot="section-action">
 						<Button size="sm" variant="outline" onclick={() => (renaming = true)}>
 							Rename in runs…
 						</Button>
-					</Card.Action>
+					</div>
 				{/if}
-			</Card.Header>
+			</header>
 			{#if renamedAway.length || renamedHere.length}
-				<Card.Content class="grid gap-4 text-sm">
+				<div class="grid gap-4 text-sm">
 					{#if renamedHere.length}
 						<div>
 							<p class="mb-1 font-medium">Shown as {name} in</p>
@@ -390,30 +391,30 @@
 							</ul>
 						</div>
 					{/if}
-				</Card.Content>
+				</div>
 			{/if}
-		</Card.Root>
+		</section>
 	{/if}
 
 	{#if canEdit && own && !computed}
-		<Card.Root>
-			<Card.Header>
-				<Card.Title>Reset</Card.Title>
-				<Card.Description>
+		<section class="section">
+			<header class="section-head">
+				<h2 class="section-title">Reset</h2>
+				<div class="section-description">
 					{#if group}
 						Clears the settings of the group: its metrics keep only their own and the
 						defaults.
 					{:else}
 						Clears its own settings: it follows its group and the defaults again.
 					{/if}
-				</Card.Description>
-				<Card.Action>
+				</div>
+				<div data-slot="section-action">
 					<Button variant="outline" size="sm" onclick={clearOwn}
 						>Clear its settings</Button
 					>
-				</Card.Action>
-			</Card.Header>
-		</Card.Root>
+				</div>
+			</header>
+		</section>
 	{/if}
 </div>
 
