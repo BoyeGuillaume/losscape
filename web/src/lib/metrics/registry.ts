@@ -60,7 +60,16 @@ export type Spec = {
 	hidden?: boolean;
 	/** Computed metric: e.g. `2 * [val/p] * [val/r] / ([val/p] + [val/r])`. */
 	expression?: string;
+	/** How a family is charted (default `against`). */
+	charts?: FamilyCharts;
 };
+/**
+ * `grouped`: its members in one chart, over steps or time (a line each for one run, their
+ * mean and range per run for several); `against`: each run's value against the number;
+ * `both`; `none`: not together (switches a built-in family off).
+ */
+export type FamilyCharts = 'grouped' | 'against' | 'both' | 'none';
+export const familyCharts = (def: MetricDef): FamilyCharts => def.spec.charts ?? 'against';
 /**
  * `describe`: a metric, or a pattern of them (`val/*`: everything under val/);
  * `family`: metrics named by a number (`val/pck-{k}`), also charted against it;
@@ -136,7 +145,13 @@ export const BUILTIN: MetricDef[] = [
 	{ name: 'system/disk/read', kind: 'describe', spec: { unit: { preset: 'bytes_per_s' } } },
 	{ name: 'system/disk/write', kind: 'describe', spec: { unit: { preset: 'bytes_per_s' } } },
 	{ name: 'system/network/recv', kind: 'describe', spec: { unit: { preset: 'bps' } } },
-	{ name: 'system/network/sent', kind: 'describe', spec: { unit: { preset: 'bps' } } }
+	{ name: 'system/network/sent', kind: 'describe', spec: { unit: { preset: 'bps' } } },
+	// A machine's GPUs, each in one chart: dozens of charts otherwise.
+	...['util', 'memory_usage', 'memory', 'power', 'temp'].map((m): MetricDef => ({
+		name: `system/gpu{i}/${m}`,
+		kind: 'family',
+		spec: { charts: 'grouped' }
+	}))
 ];
 
 export function unitOf(spec: UnitSpec | undefined): Unit | null {
@@ -248,8 +263,14 @@ export class Registry {
 		return [...this.formulas.keys()];
 	}
 
+	/** Families charted together: the project's, and built-in ones it hasn't redefined. */
 	get families(): MetricDef[] {
-		return this.defs.filter((d) => d.kind === 'family');
+		const seen = new Set<string>();
+		return this.defs.filter((d) => {
+			if (d.kind !== 'family' || seen.has(d.name)) return false;
+			seen.add(d.name);
+			return familyCharts(d) !== 'none';
+		});
 	}
 
 	isComputed(key: string): boolean {

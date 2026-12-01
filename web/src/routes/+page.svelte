@@ -100,7 +100,7 @@
 								{/if}
 							</div>
 						</Card.Header>
-						<Card.Content class="grid gap-3">
+						<Card.Content class="grid min-w-0 grid-cols-1 gap-3">
 							<RunCalendar
 								activity={project.activity}
 								days={CALENDAR_DAYS}

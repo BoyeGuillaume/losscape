@@ -100,7 +100,9 @@
 	});
 </script>
 
-<div class="relative grid gap-1" bind:clientWidth={width}>
+<!-- min-w-0: as a grid or flex item it would otherwise keep the width of the weeks it drew,
+     and measure that instead of the card when the card narrows. -->
+<div class="relative grid min-w-0 gap-1" bind:clientWidth={width}>
 	<div
 		class="relative h-3 text-[10px] leading-3 text-muted-foreground"
 		class:opacity-40={empty}

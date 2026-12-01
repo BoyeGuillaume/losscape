@@ -16,7 +16,8 @@
 	import { detectFamilies } from '#lib/metrics/families.js';
 	import { directionLabel, settingsLine, summaryLabel, unitLabel } from '#lib/metrics/labels.js';
 	import { isPattern, match } from '#lib/metrics/pattern.js';
-	import type { Spec } from '#lib/metrics/registry.js';
+	import { BUILTIN, familyCharts, type FamilyCharts, type Spec } from '#lib/metrics/registry.js';
+	import * as Select from '#lib/components/ui/select/index.js';
 	import { projectMetrics, useProjectMetrics } from '#lib/metrics/store.svelte.js';
 	import { nav } from '#lib/nav.svelte.js';
 	import { groupBy } from '#lib/group.js';
@@ -108,22 +109,55 @@
 
 	// ---- Families ----
 	const familyDefs = $derived(defs.filter((d) => d.kind === 'family'));
+	const builtinFamilies = BUILTIN.filter((d) => d.kind === 'family');
 	const candidates = $derived.by(() => {
 		const found = detectFamilies(keys);
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this computation
 		const known = new Set(found.map((f) => f.pattern));
-		return [
-			...found,
-			...familyDefs
-				.filter((d) => !known.has(d.name))
-				.map((d) => ({ pattern: d.name, members: [] as string[] }))
+		const membersOf = (pattern: string) =>
+			keys
+				.filter((k) => match(pattern, k))
+				.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+		const more = [
+			// Built-in ones (a machine's GPUs) where runs logged them.
+			...builtinFamilies
+				.map((d) => ({ pattern: d.name, members: membersOf(d.name) }))
+				.filter((f) => f.members.length >= 2),
+			...familyDefs.map((d) => ({ pattern: d.name, members: membersOf(d.name) }))
 		];
+		for (const f of more) {
+			if (known.has(f.pattern)) continue;
+			known.add(f.pattern);
+			found.push(f);
+		}
+		return found;
 	});
 
-	function setFamily(pattern: string, on: boolean) {
+	const FAMILY_CHARTS: { value: FamilyCharts; label: string }[] = [
+		{ value: 'grouped', label: 'In one chart' },
+		{ value: 'against', label: 'Against the number' },
+		{ value: 'both', label: 'Both' },
+		{ value: 'none', label: 'Not together' }
+	];
+	/** How a family is charted: the project's choice, else the built-in one, else not. */
+	function chartsOf(pattern: string): FamilyCharts {
+		const def =
+			familyDefs.find((d) => d.name === pattern) ??
+			builtinFamilies.find((d) => d.name === pattern);
+		return def ? familyCharts(def) : 'none';
+	}
+	function setFamily(pattern: string, charts: FamilyCharts) {
 		const current = familyDefs.find((d) => d.name === pattern) ?? null;
-		if (on && !current)
-			projectMetrics.replace(null, { name: pattern, kind: 'family', spec: {} });
-		if (!on && current) projectMetrics.replace(current, null);
+		const builtin = builtinFamilies.find((d) => d.name === pattern);
+		// The default again: nothing of the project's to keep.
+		if (charts === (builtin ? familyCharts(builtin) : 'none')) {
+			if (current) projectMetrics.replace(current, null);
+			return;
+		}
+		const spec: Spec = { ...current?.spec };
+		if (charts === 'against') delete spec.charts;
+		else spec.charts = charts;
+		projectMetrics.replace(current, { name: pattern, kind: 'family', spec });
 	}
 
 	// ---- New computed metric: made blank, and filled in on its page ----
@@ -329,7 +363,8 @@
 			<Card.Description>
 				Metrics that differ by a number in their name (<span class="font-mono"
 					>val/pck-4, val/pck-8, …</span
-				>) can be charted together: each run's value against the number, one line per run.
+				>) can be charted together: in one chart over the steps (a line each for one run,
+				their mean and range per run for several), or each run's value against the number.
 			</Card.Description>
 		</Card.Header>
 		<Card.Content>
@@ -343,28 +378,42 @@
 			{:else}
 				<ul class="divide-y rounded-lg border">
 					{#each candidates as f (f.pattern)}
-						{@const on = familyDefs.some((d) => d.name === f.pattern)}
+						{@const charts = chartsOf(f.pattern)}
 						<li class="flex items-center gap-3 px-3 py-2">
-							<label class="flex min-w-0 flex-1 items-center gap-3">
-								<input
-									type="checkbox"
-									class="size-4 accent-primary"
-									checked={on}
-									disabled={!canEdit}
-									onchange={(e) => setFamily(f.pattern, e.currentTarget.checked)}
-								/>
+							<div class="flex min-w-0 flex-1 items-center gap-3">
 								<span class="font-mono text-sm">{f.pattern}</span>
 								<span class="truncate text-xs text-muted-foreground">
 									{f.members.length
 										? f.members
-												.map((m) => match(f.pattern, m)?.k ?? m)
+												.map(
+													(m) =>
+														Object.values(
+															match(f.pattern, m) ?? {}
+														)[0] ?? m
+												)
 												.join(', ')
 										: 'no metric logged like this yet'}
 								</span>
-							</label>
-							<span class="shrink-0 text-xs text-muted-foreground"
-								>{on ? 'Charted as a family' : 'Not charted together'}</span
+							</div>
+							<Select.Root
+								type="single"
+								value={charts}
+								onValueChange={(v) => setFamily(f.pattern, v as FamilyCharts)}
+								disabled={!canEdit}
 							>
+								<Select.Trigger
+									size="sm"
+									class="w-44 shrink-0"
+									aria-label={`How ${f.pattern} is charted`}
+								>
+									{FAMILY_CHARTS.find((c) => c.value === charts)?.label}
+								</Select.Trigger>
+								<Select.Content>
+									{#each FAMILY_CHARTS as c (c.value)}
+										<Select.Item value={c.value} label={c.label} />
+									{/each}
+								</Select.Content>
+							</Select.Root>
 						</li>
 					{/each}
 				</ul>

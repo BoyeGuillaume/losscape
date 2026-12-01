@@ -32,7 +32,8 @@ export const DEFAULT_SETTINGS: ChartSettings = {
 export type ChartOverride = Partial<Pick<ChartSettings, 'x' | 'smoothing' | 'band' | 'best'>>;
 
 /** A run: hyphenated id, and its start on the client's clock (for relative time). */
-export type ChartRun = { id: string; startMs: number };
+/** `key`: the metric this run's line reads, when not the chart's (a family's member). */
+export type ChartRun = { id: string; startMs: number; key?: string };
 
 /** One line on a chart: a run, or a group of runs drawn as their mean and spread. */
 export type ChartSeries = { id: string; name: string; color: string; runs: ChartRun[] };

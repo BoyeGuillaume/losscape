@@ -218,7 +218,8 @@ checkpoints, their steps are marked on the charts: click one to open it on the C
 ### System
 
 CPU, memory, disk, network and GPU use, sampled every 5 seconds while the run is going. They're
-charted against time since the start, and have their own chart settings. A run started with
+charted against time since the start, and have their own chart settings. Each GPU measure is one
+chart with a line per GPU (see [Families](charts.md#families)). A run started with
 `system_metrics=False` (or `LOSSCAPE_SYSTEM_METRICS=0`) has none.
 
 ### Logs

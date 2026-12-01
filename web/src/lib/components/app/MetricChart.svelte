@@ -98,7 +98,8 @@
 		markers = [],
 		selectedMarker = null,
 		onMarker,
-		fullscreen = false
+		fullscreen = false,
+		members
 	}: {
 		/** The series to pick out, fading the others. */
 		highlight?: string | null;
@@ -128,6 +129,8 @@
 		onMarker?: (step: number) => void;
 		/** Drawn alone, filling what holds it (the full-screen view). */
 		fullscreen?: boolean;
+		/** A grouped family's metrics, `metric` being its pattern (`system/gpu{i}/util`). */
+		members?: string[];
 	} = $props();
 	/** The full-screen view of this chart is open. */
 	let expanded = $state(false);
@@ -158,11 +161,48 @@
 			label: nav.runName ?? tabLabel()
 		};
 	}
-	const meta = $derived(source.registry.describe(metric));
-	const computed = $derived(source.registry.isComputed(metric));
+	/** What's described, formatted and read: the metric, or a family's first member. */
+	const described = $derived(members?.[0] ?? metric);
+	const keyOf = (run: ChartRun) => run.key ?? metric;
+
+	/**
+	 * The lines: the series, or for a family, a line per member when there's one run (`gpu3`),
+	 * else each series' members together, as their mean and range.
+	 */
+	const perMember = $derived(!!members && series.length === 1 && series[0].runs.length === 1);
+	const lineSeries = $derived.by((): ChartSeries[] => {
+		if (!members) return series;
+		if (perMember) {
+			const run = series[0].runs[0];
+			return members
+				.filter((key) => source.extentOf(run.id, key))
+				.map((key, i) => ({
+					id: key,
+					name: memberName(key),
+					color: `var(--chart-${(i % 8) + 1})`,
+					runs: [{ ...run, key }]
+				}));
+		}
+		return series.map((s) => ({
+			...s,
+			runs: s.runs.flatMap((r) =>
+				members.filter((key) => source.extentOf(r.id, key)).map((key) => ({ ...r, key }))
+			)
+		}));
+	});
+	/** A member's name: its part of the name where the pattern's parameter is (`gpu3`). */
+	function memberName(key: string): string {
+		const at = metric.split('/').findIndex((part) => part.includes('{'));
+		return key.split('/')[at] ?? key;
+	}
+	/** Members have their own colours: the page's highlight is about runs. */
+	const shownHighlight = $derived(perMember ? null : highlight);
+
+	const meta = $derived(source.registry.describe(described));
+	const computed = $derived(source.registry.isComputed(described));
 	/** The logged metric shown here, for a single run that renamed it. */
 	const fromKey = $derived(
-		series.length === 1 && series[0].runs.length === 1
+		!members && series.length === 1 && series[0].runs.length === 1
 			? source.sourceOf(series[0].runs[0].id, metric)
 			: null
 	);
@@ -251,7 +291,7 @@
 			const to = Math.min(full[1], Math.ceil(hi));
 			return to >= from ? [from, to] : null;
 		}
-		const base = source.points(run.id, metric, full[0], full[1], width);
+		const base = source.points(run.id, keyOf(run), full[0], full[1], width);
 		if (!base) return null;
 		const xs = xValues(run, base, full[0], full[1]);
 		let first = Infinity;
@@ -278,7 +318,7 @@
 		const spans = windows.map(({ series: s, runs, window }): LineSpan => {
 			if (!alongTime) return { id: s.id, window };
 			// Where it is on the time axis, from its coarse points (loaded anyway).
-			const base = source.points(runs[0].id, metric, window[0], window[1], width);
+			const base = source.points(runs[0].id, keyOf(runs[0]), window[0], window[1], width);
 			const xs = base
 				? xValues(runs[0], base, window[0], window[1]).filter(
 						(v): v is number => v !== null && Number.isFinite(v)
@@ -311,12 +351,12 @@
 		// Each series' steps to load (one range for all runs of a group: same buckets, so
 		// they line up).
 		const windows: { series: ChartSeries; runs: ChartRun[]; window: [number, number] }[] = [];
-		for (const s of series) {
-			const runs = s.runs.filter((r) => source.extentOf(r.id, metric));
+		for (const s of lineSeries) {
+			const runs = s.runs.filter((r) => source.extentOf(r.id, keyOf(r)));
 			if (!runs.length) continue;
 			let [lo, hi] = [Infinity, -Infinity];
 			for (const r of runs) {
-				const e = source.extentOf(r.id, metric)!;
+				const e = source.extentOf(r.id, keyOf(r))!;
 				[lo, hi] = [Math.min(lo, e.min), Math.max(hi, e.max)];
 			}
 			const window = stepWindow(runs[0], [lo, Math.max(hi, lo + 1)]);
@@ -333,7 +373,7 @@
 				{ x: number[]; y: number[]; raw: number[]; lo: number; hi: number; n: number }
 			>();
 			for (const r of runs) {
-				const p = source.points(r.id, metric, window[0], window[1], width, level);
+				const p = source.points(r.id, keyOf(r), window[0], window[1], width, level);
 				if (!p) continue;
 				complete &&= p.complete;
 				const xs = xValues(r, p, window[0], window[1], level);
@@ -428,9 +468,9 @@
 		let lo = Infinity;
 		let hi = -Infinity;
 		if (settings.x === 'step') {
-			for (const s of series) {
+			for (const s of lineSeries) {
 				for (const r of s.runs) {
-					const e = source.extentOf(r.id, metric);
+					const e = source.extentOf(r.id, keyOf(r));
 					if (e) [lo, hi] = [Math.min(lo, e.min), Math.max(hi, e.max)];
 				}
 			}
@@ -550,7 +590,7 @@
 	}
 
 	const single = $derived(
-		series.length === 1 && series[0].runs.length === 1 ? lines[0] : undefined
+		lineSeries.length === 1 && lineSeries[0].runs.length === 1 ? lines[0] : undefined
 	);
 	/** The last value up to the right of the view (rows can go past it, to draw the line). */
 	const latest = $derived.by(() => {
@@ -632,7 +672,7 @@
 			: null
 	);
 	const label = $derived(resolve('var(--muted-foreground)'));
-	const colors = $derived(Object.fromEntries(series.map((s) => [s.id, resolve(s.color)])));
+	const colors = $derived(Object.fromEntries(lineSeries.map((s) => [s.id, resolve(s.color)])));
 
 	const formatX = $derived(xFormatter(settings.x, xDomain[0], xDomain[1]));
 	const xTicks = $derived(
@@ -642,8 +682,8 @@
 				? stepTicks(xDomain[0], xDomain[1])
 				: 5
 	);
-	const unit = $derived(unitFor(metric));
-	const formatY = $derived(metricAxis(metric, yDomain));
+	const unit = $derived(unitFor(described));
+	const formatY = $derived(metricAxis(described, yDomain));
 	const yTicks = $derived(
 		useLog
 			? (scale: { domain: () => number[] }) =>
@@ -694,10 +734,10 @@
 	const fullData = $derived.by((): { url: string } | { reason: string } => {
 		const runs: string[] = [];
 		const keys: string[] = [];
-		for (const s of series) {
+		for (const s of lineSeries) {
 			for (const r of s.runs) {
-				if (!source.extentOf(r.id, metric)) continue;
-				const logged = source.logged(r.id, metric);
+				if (!source.extentOf(r.id, keyOf(r))) continue;
+				const logged = source.logged(r.id, keyOf(r));
 				if (!logged)
 					return { reason: 'A computed metric: save what the chart shows instead.' };
 				if (logged.scale !== 1) {
@@ -705,7 +745,7 @@
 						reason: 'Renamed with a factor: logged values differ from those shown.'
 					};
 				}
-				runs.push(r.id);
+				if (!runs.includes(r.id)) runs.push(r.id);
 				if (!keys.includes(logged.raw)) keys.push(logged.raw);
 			}
 		}
@@ -842,7 +882,7 @@
 			></span>
 		{/if}
 		<span class="ml-auto font-mono text-xs text-muted-foreground tabular-nums">
-			{#if latest}{formatMetric(metric, latest.y)}{/if}
+			{#if latest}{formatMetric(described, latest.y)}{/if}
 		</span>
 		{#if drawn?.hiddenAtZero}
 			<span
@@ -983,7 +1023,7 @@
 						>
 							Use the page's settings
 						</DropdownMenu.Item>
-						{#if onRename && !computed}
+						{#if onRename && !computed && !members}
 							<DropdownMenu.Separator />
 							<DropdownMenu.Item onSelect={() => onRename(metric)}>
 								Rename in this run…
@@ -1023,6 +1063,14 @@
 		}}
 		role="presentation"
 	>
+		{#if otherCursor !== null}
+			<!-- Where the pointer is on another chart of the page. Over the canvas rather than
+			     on it: drawn there, every chart would redraw all its lines on each move. -->
+			<div
+				class="pointer-events-none absolute top-1.5 bottom-5 z-10 w-px bg-muted-foreground/55"
+				style:left={`${markerPx(otherCursor)}px`}
+			></div>
+		{/if}
 		{#if hoveredMarker}
 			{@const px = markerPx(hoveredMarker.step)}
 			{@const flip = px > width - 200}
@@ -1067,10 +1115,6 @@
 				}}
 			>
 				{#snippet belowMarks()}
-					{#if otherCursor !== null}
-						<!-- Where the pointer is on another chart of the page. -->
-						<Rule x={otherCursor} stroke={label} strokeWidth={1} opacity={0.55} />
-					{/if}
 					{#each shownMarkers as m (m.step)}
 						{@const lit = m.step === hoveredMarker?.step || m.step === selectedMarker}
 						<Rule
@@ -1141,12 +1185,12 @@
 							y="y"
 							defined={definedY}
 							stroke={colors[line.series.id]}
-							strokeWidth={highlight === line.series.id
+							strokeWidth={shownHighlight === line.series.id
 								? 2.5
 								: line.series.runs.length > 1
 									? 2
 									: 1.5}
-							opacity={highlight && highlight !== line.series.id ? 0.15 : 1}
+							opacity={shownHighlight && shownHighlight !== line.series.id ? 0.15 : 1}
 							fill="none"
 						/>
 						<Points
@@ -1155,7 +1199,7 @@
 							y="y"
 							r={dots[line.series.id].all ? 2.5 : 3}
 							fill={colors[line.series.id]}
-							opacity={highlight && highlight !== line.series.id ? 0.15 : 1}
+							opacity={shownHighlight && shownHighlight !== line.series.id ? 0.15 : 1}
 						/>
 					{/each}
 				{/snippet}
@@ -1171,12 +1215,12 @@
 								<Tooltip.List>
 									{#each values.slice(0, MAX_TOOLTIP_ROWS) as v (v.series.id)}
 										<Tooltip.Item
-											label={series.length > 1 || v.series.runs.length > 1
+											label={lineSeries.length > 1 || v.series.runs.length > 1
 												? v.series.runs.length > 1
 													? `${v.series.name} (mean of ${v.n})`
 													: v.series.name
 												: title}
-											value={formatMetric(metric, v.value)}
+											value={formatMetric(described, v.value)}
 											color={v.color}
 											classes={{ label: 'truncate' }}
 										/>
@@ -1207,6 +1251,7 @@
 				{highlight}
 				{series}
 				{metric}
+				{members}
 				{title}
 				{href}
 				{source}

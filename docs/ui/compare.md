@@ -68,3 +68,7 @@ amber; a run that doesn't set a key shows `—`.
 The compared runs' metrics, each run in its color, with the same tools as anywhere else:
 smoothing, x-axis, log scale, zoom, export. See [Charts and metrics](charts.md#charts). Charts
 of running runs follow them live.
+
+**System**, below them and closed until opened, charts the runs' CPU, memory, disk, network and
+GPU use against each run's time since its start, with settings of its own. Each run's GPUs are
+one line, their mean, with their spread as a band.

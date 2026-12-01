@@ -5,7 +5,6 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Search from '@lucide/svelte/icons/search';
 	import Star from '@lucide/svelte/icons/star';
-	import { ChartGroup } from 'layerchart';
 	import { untrack, type Component } from 'svelte';
 
 	import { appearance, CHART_COLUMNS } from '#lib/appearance.svelte.js';
@@ -26,7 +25,7 @@
 	import { Toggle } from '#lib/components/ui/toggle/index.js';
 	import { MetricSource } from '#lib/charts/source.js';
 	import { match } from '#lib/metrics/pattern.js';
-	import { isModelMetric, type Renames } from '#lib/metrics/registry.js';
+	import { familyCharts, isModelMetric, type Renames } from '#lib/metrics/registry.js';
 	import { currentRegistry } from '#lib/metrics/store.svelte.js';
 	import { onRestored } from '#lib/connection.svelte.js';
 	import { groupBy } from '#lib/group.js';
@@ -203,7 +202,8 @@
 		return new MetricSource(registry, runs, extentOf);
 	});
 
-	const keys = $derived(
+	/** Metrics that could be charted here, important or not. */
+	const candidates = $derived(
 		only
 			? source.keys(true).filter((key) => key === only)
 			: source
@@ -216,14 +216,59 @@
 					)
 					// Flat lines, on every run: charted only if asked for.
 					.filter((key) => !isModelMetric(key) || registry.describe(key).important)
-					.filter((key) => !importantOnly || registry.describe(key).important)
 	);
+	const keys = $derived(
+		candidates.filter((key) => !importantOnly || registry.describe(key).important)
+	);
+
+	/**
+	 * Grouped families (`system/gpu{i}/util`) with at least two metrics here: one chart for
+	 * them all, by their pattern, in place of theirs.
+	 */
+	const groups = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built once per change
+		const out = new Map<string, string[]>();
+		if (only) return out;
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this computation
+		const taken = new Set<string>();
+		for (const def of registry.families) {
+			if (!['grouped', 'both'].includes(familyCharts(def))) continue;
+			const members = candidates
+				.filter((key) => !taken.has(key) && match(def.name, key))
+				.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+			if (members.length < 2) continue;
+			for (const key of members) taken.add(key);
+			out.set(def.name, members);
+		}
+		return out;
+	});
+	/** A chart's metric's description; a family's is important when any of its members is. */
+	const important = (entry: string) =>
+		registry.describe(entry).important ||
+		(groups.get(entry)?.some((key) => registry.describe(key).important) ?? false);
+	/** What gets a chart: metrics, and grouped families where their first member was. */
+	const entries = $derived.by(() => {
+		const memberOf = new Map(
+			[...groups].flatMap(([name, members]) => members.map((key) => [key, name]))
+		);
+		const out: string[] = [];
+		for (const key of candidates) {
+			const family = memberOf.get(key);
+			if (family === undefined) {
+				if (!importantOnly || important(key)) out.push(key);
+			} else if (!out.includes(family) && (!importantOnly || important(family))) {
+				out.push(family);
+			}
+		}
+		return out;
+	});
 
 	/** Families (`val/pck-{k}`) with at least two members here: charted against `k`. */
 	const families = $derived(
 		prefix || !summaryOf
 			? []
 			: registry.families
+					.filter((def) => ['against', 'both'].includes(familyCharts(def)))
 					.map((def) => ({
 						def,
 						// Hidden metrics are still members of their family.
@@ -255,15 +300,20 @@
 			? { x: 'relative' }
 			: undefined);
 
+	/** Charts the filter keeps: a family's when it, or one of its members, matches. */
 	const shownKeys = $derived(
-		keys.filter((key) => metricMatch(prefix ? key.slice(prefix.length) : key))
+		entries.filter((entry) =>
+			[entry, ...(groups.get(entry) ?? [])].some((key) =>
+				metricMatch(prefix ? key.slice(prefix.length) : key)
+			)
+		)
 	);
 	/** Metrics marked important: charted first, in a section of their own. */
-	const important = $derived(shownKeys.filter((key) => registry.describe(key).important));
+	const starred = $derived(shownKeys.filter(important));
 	/** The other charts, grouped by the metric name's prefix: `train/loss` goes to "train". */
 	const sections = $derived.by(() => {
 		const groups = groupBy(shownKeys, (key) => {
-			if (registry.describe(key).important) return null;
+			if (important(key)) return null;
 			const name = prefix ? key.slice(prefix.length) : key;
 			return name.includes('/') ? name.slice(0, name.indexOf('/')) : '';
 		});
@@ -292,7 +342,7 @@
 
 {#if only}
 	{#if keys.length}
-		<ChartGroup brush={false} domain={false}>
+		<div>
 			<MetricChart
 				{highlight}
 				{series}
@@ -308,7 +358,7 @@
 				{onMarker}
 				bind:view
 			/>
-		</ChartGroup>
+		</div>
 	{:else if loaded}
 		<p class="text-sm text-muted-foreground">These runs have no points of it yet.</p>
 	{/if}
@@ -452,8 +502,9 @@
 							{highlight}
 							{series}
 							metric={key}
+							members={groups.get(key)}
 							title={prefix ? key.slice(prefix.length) : key}
-							href={metricHref(project, key)}
+							href={groups.has(key) ? undefined : metricHref(project, key)}
 							{source}
 							{onRename}
 							{markers}
@@ -471,11 +522,13 @@
 		</section>
 	{/snippet}
 
-	<!-- Hovering one chart marks the same x on all of them; zoom is shared through `view`. -->
-	<ChartGroup brush={false} domain={false}>
+	<!-- Hovering one chart marks the same x on all of them (lib/charts/cursor.svelte.ts, drawn
+	     over each canvas: through LayerChart's ChartGroup, every chart would redraw all its
+	     lines on each move); zoom is shared through `view`. -->
+	<div>
 		<div class="grid gap-6">
-			{#if important.length}
-				{@render chartSection('\u0000important', 'Important', important)}
+			{#if starred.length}
+				{@render chartSection('\u0000important', 'Important', starred)}
 			{/if}
 			{#if families.length && summaryOf}
 				{@const open = !collapsed['\u0000families']}
@@ -504,5 +557,5 @@
 				{@render chartSection(section, section || 'Charts', sectionKeys)}
 			{/each}
 		</div>
-	</ChartGroup>
+	</div>
 {/if}

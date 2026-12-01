@@ -87,9 +87,19 @@ band: mean ± standard deviation, or min to max across the runs.
 ### Families
 
 Metrics that differ by a number in their name, like `val/pck-4`, `val/pck-8` and `val/pck-16`,
-can be charted as a family: each run's value against that number, one line per run. Turn a
-family on in the **Families** card of the Metrics tab; it needs at least three metrics named
-like that. Families get a section of their own above the other charts.
+can be charted as a family. The **Families** card of the Metrics tab lists them (it finds those
+of at least three metrics) and sets how each is charted:
+
+- **In one chart**: the family's metrics share one chart, named by its pattern
+  (`val/pck-{k}`), in place of a chart each. With one run, each metric is a line of its own;
+  with several, each run is a line: the mean of its metrics, with their spread as a band
+  (**Groups** chooses which spread).
+- **Against the number**: each run's value against the number in the name, one line per run, in
+  a **Families** section above the other charts.
+- **Both**, or **Not together**.
+
+A machine's GPUs are families already: `system/gpu{i}/util`, `memory_usage`, `memory`, `power`
+and `temp` are each in one chart, a line per GPU. Change it in the same card.
 
 ## Exporting a chart
 
@@ -240,7 +250,9 @@ The project's [Overview](projects.md#the-overview-board) has charts of its own:
   run. Numbers spread over orders of magnitude get a log scale.
 - **Trajectory** (in Explore): the path of each charted run through two metrics as it trains,
   from ○ its start to ● where it has got to.
-- **Training curves**: the important metrics of the first runs, as on the Runs tab.
+- **Training curves**: the important metrics of the first runs, as on the Runs tab. Important
+  system metrics are among them, against each run's time since its start; a GPU measure marked
+  important on any GPU brings its chart of all of them.
 
 **Default**, **Last** and **Best** choose which value of each run is plotted: its summary as
 set on the metric's page, its last value, or its best.

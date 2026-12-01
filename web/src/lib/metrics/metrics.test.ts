@@ -355,3 +355,24 @@ describe('value modes', () => {
 		expect(of('last').flipped).toBe(-2);
 	});
 });
+
+describe('families', () => {
+	const names = (r: Registry) => r.families.map((d) => d.name);
+	it("charts a machine's GPUs together by default, as one family per measure", () => {
+		const gpus = new Registry([]).families.filter((d) => d.name.startsWith('system/gpu'));
+		expect(gpus.map((d) => d.spec.charts)).toEqual(Array(5).fill('grouped'));
+		expect(match('system/gpu{i}/memory', 'system/gpu3/memory')).toEqual({ i: '3' });
+		expect(match('system/gpu{i}/memory', 'system/gpu3/memory_usage')).toBeNull();
+	});
+	it('lets a project redefine or switch off a built-in family, and keeps one of each', () => {
+		const own = (charts: 'both' | 'none'): MetricDef => ({
+			name: 'system/gpu{i}/util',
+			kind: 'family',
+			spec: { charts }
+		});
+		const both = new Registry([own('both')]);
+		expect(names(both).filter((n) => n === 'system/gpu{i}/util')).toHaveLength(1);
+		expect(both.families.find((d) => d.name === 'system/gpu{i}/util')?.spec.charts).toBe('both');
+		expect(names(new Registry([own('none')]))).not.toContain('system/gpu{i}/util');
+	});
+});
