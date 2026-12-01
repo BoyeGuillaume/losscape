@@ -40,7 +40,7 @@
 	} from '#lib/charts/export.js';
 	import { fileName, save } from '#lib/download.js';
 	import { isolatedPoints } from '#lib/charts/isolated.js';
-	import { levelFor, tileStore, type SeriesPoints } from '#lib/charts/tiles.svelte.js';
+	import { levelFor, type SeriesPoints } from '#lib/charts/tiles.svelte.js';
 	import { formatMetric, metricAxis, unitFor, unitTicks } from '#lib/metric-units.js';
 	import {
 		appearance,
@@ -335,7 +335,6 @@
 	}
 
 	const drawn = $derived.by(() => {
-		void tileStore.version; // recompute when tiles load or live points arrive
 		if (!visible || width === 0) return null;
 		const collected: {
 			series: ChartSeries;
@@ -489,6 +488,12 @@
 	 * so they never overshoot a point. For lines going left to right only.
 	 */
 	const curve = $derived(appearance.current.curve === 'smooth' ? curveMonotoneX : undefined);
+	/**
+	 * A line's curve: none where its points are too close for one to show (more than one per
+	 * 3 px), which also spares computing it, the costliest part of drawing a dense line.
+	 */
+	const curveOf = (line: Line) =>
+		line.ascending && line.rows.length * 3 < width ? curve : undefined;
 
 	/**
 	 * Points drawn as dots, per line: all those in view when there are few (and the appearance
@@ -811,7 +816,7 @@
 				group: l.series.runs.length > 1,
 				rows: l.rows,
 				dots: dots[l.series.id].all,
-				curved: !!curve && l.ascending
+				curved: !!curveOf(l)
 			})),
 			show: {
 				band: settings.band,
@@ -1091,6 +1096,7 @@
 				y="y"
 				{xDomain}
 				{yDomain}
+				extents={yDomain ? { x: xDomain, y: yDomain } : { x: xDomain }}
 				yScale={useLog ? logScale : undefined}
 				yNice={!yView && !ignoreOutliers}
 				clip
@@ -1129,7 +1135,7 @@
 						{#each lines as line (line.series.id)}
 							<Area
 								data={line.rows}
-								curve={line.ascending ? curve : undefined}
+								curve={curveOf(line)}
 								x="x"
 								y0="min"
 								y1="max"
@@ -1148,7 +1154,7 @@
 						{#each lines as line (line.series.id)}
 							<Spline
 								data={line.rows}
-								curve={line.ascending ? curve : undefined}
+								curve={curveOf(line)}
 								x="x"
 								y="raw"
 								defined={definedRaw}
@@ -1165,7 +1171,7 @@
 						{#each lines as line (line.series.id)}
 							<Spline
 								data={line.rows}
-								curve={line.ascending ? curve : undefined}
+								curve={curveOf(line)}
 								x="x"
 								y="best"
 								defined={(d: Row) => d.best !== null}
@@ -1180,7 +1186,7 @@
 					{#each lines as line (line.series.id)}
 						<Spline
 							data={line.rows}
-							curve={line.ascending ? curve : undefined}
+							curve={curveOf(line)}
 							x="x"
 							y="y"
 							defined={definedY}

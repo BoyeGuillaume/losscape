@@ -152,19 +152,37 @@ class TileStore {
 	private flushTimer: ReturnType<typeof setTimeout> | null = null;
 	private liveTail = new Map<string, LivePoint[]>();
 	private notifyFrame: number | null = null;
-	/** Bumped (at most once per frame) when tiles change; read it to re-render. */
-	version = $state(0);
+	/**
+	 * Per metric of a run, bumped (at most once per frame) when its tiles, statistics or
+	 * neighbouring points change. Reading them (tile, stats, neighbor) depends on these: a chart
+	 * redraws when its own metrics change, not when any chart's do.
+	 */
+	// One state object, made with the store: a counter made in the computation that reads it
+	// would not be a dependency of it.
+	private versions: Record<string, number> = $state({});
+	private dirty = new Set<string>();
+	/** Bumped to have every reader ask again for what it's missing. */
+	private epoch = $state(0);
 
-	private changed() {
+	private track(series: string) {
+		void this.versions[series];
+		void this.epoch;
+	}
+
+	private changed(series: Iterable<string>) {
+		for (const id of series) this.dirty.add(id);
 		if (this.notifyFrame !== null) return;
 		this.notifyFrame = requestAnimationFrame(() => {
 			this.notifyFrame = null;
-			this.version += 1;
+			for (const id of this.dirty) this.versions[id] = (this.versions[id] ?? 0) + 1;
+			this.dirty.clear();
 		});
 	}
 
 	tile(run: string, key: string, level: number, index: number): Tile | undefined {
-		return this.tiles.get(tileId(seriesId(run, key), level, index));
+		const series = seriesId(run, key);
+		this.track(series);
+		return this.tiles.get(tileId(series, level, index));
 	}
 
 	/** Queues tiles `from..to` (exclusive) that are neither cached nor loading. */
@@ -263,7 +281,7 @@ class TileStore {
 			}
 			for (const [id, tile] of loaded) this.tiles.set(id, tile);
 			ids.forEach((id) => this.inFlight.delete(id));
-			this.changed();
+			this.changed(ranges.map((r) => seriesId(r.run, r.key)));
 		} catch (err) {
 			// Not asking again right away, which is what announcing a change would do: charts
 			// ask for what they're missing. That's for when the connection is back.
@@ -278,6 +296,7 @@ class TileStore {
 	 */
 	stats(run: string, key: string): MetricStats | null | undefined {
 		const id = seriesId(run, key);
+		this.track(id);
 		const cached = this.statsCache.get(id);
 		const due = !cached || (cached.stale && performance.now() - cached.at > STATS_REFRESH_MS);
 		if (due && !this.statsInFlight.has(id)) {
@@ -326,7 +345,7 @@ class TileStore {
 				part.forEach(([id]) => this.statsInFlight.delete(id));
 			}
 		}
-		this.changed();
+		this.changed(all.map(([id]) => id));
 	}
 
 	/**
@@ -339,6 +358,7 @@ class TileStore {
 		step: number,
 		side: 'before' | 'after'
 	): NeighborPoint | null | undefined {
+		this.track(seriesId(run, key));
 		const id = `${seriesId(run, key)}${SEP}${side}${SEP}${step}`;
 		if (this.neighborCache.has(id)) return this.neighborCache.get(id);
 		if (!this.neighborInFlight.has(id)) {
@@ -376,12 +396,12 @@ class TileStore {
 				part.forEach(([id]) => this.neighborInFlight.delete(id));
 			}
 		}
-		this.changed();
+		this.changed(all.map(([, item]) => seriesId(item.run, item.key)));
 	}
 
 	/** Has charts ask again for what they're missing. */
 	retry() {
-		this.changed();
+		this.epoch += 1;
 	}
 
 	/** Adds a live point to every cached tile that covers it. */
@@ -402,7 +422,7 @@ class TileStore {
 			const tile = this.tiles.get(tileId(series, level, Math.floor(step / tileSpan(level))));
 			if (tile) fold(tile, Math.floor(step / 2 ** level), value, time);
 		}
-		this.changed();
+		this.changed([series]);
 	}
 
 	/** Forgets a run's tiles (after missed live events). */
@@ -414,7 +434,7 @@ class TileStore {
 		for (const id of this.statsCache.keys()) if (id.startsWith(prefix)) this.statsCache.delete(id);
 		for (const id of this.neighborCache.keys())
 			if (id.startsWith(prefix)) this.neighborCache.delete(id);
-		this.changed();
+		this.changed(Object.keys(this.versions).filter((id) => id.startsWith(prefix)));
 	}
 }
 

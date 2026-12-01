@@ -6,7 +6,6 @@
 	import type { RunMetricInfo, RunSummary } from '#lib/api/types.js';
 	import { phasePath } from '#lib/charts/phase.js';
 	import { MetricSource, type Extent } from '#lib/charts/source.js';
-	import { tileStore } from '#lib/charts/tiles.svelte.js';
 	import { isModelMetric } from '#lib/metrics/registry.js';
 	import { currentRegistry } from '#lib/metrics/store.svelte.js';
 	import { spansOrders, type Dot } from '#lib/runs/board.js';
@@ -86,7 +85,6 @@
 	});
 
 	const plots = $derived.by(() => {
-		void tileStore.version; // recompute when tiles load or live points arrive
 		return yKeys.map((key) => {
 			let complete = true;
 			const paths: { id: string; points: Dot[] }[] = [];
