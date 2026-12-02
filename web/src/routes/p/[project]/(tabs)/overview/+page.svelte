@@ -585,6 +585,7 @@
 	tags={projectTags.list.length}
 	{pickedDays}
 	onPickDays={pickDays}
+	empty={!!list?.runs && loaded && all.length === 0}
 />
 
 {#if list?.error}
@@ -592,7 +593,7 @@
 {:else if !list?.runs || !loaded}
 	<Skeleton class="h-64 rounded-xl" />
 {:else if all.length === 0}
-	<EmptyCard icon={FlaskConical} title="No runs yet">
+	<EmptyCard icon={FlaskConical} title="No runs yet" fill>
 		{#snippet description()}
 			Runs are logged from your code with the Python SDK. Three steps to the first one:
 		{/snippet}

@@ -17,7 +17,8 @@
 		important,
 		tags,
 		pickedDays = null,
-		onPickDays
+		onPickDays,
+		empty = false
 	}: {
 		project: string;
 		info: ProjectInfo | undefined;
@@ -33,6 +34,8 @@
 		 * the calendar. */
 		pickedDays?: { from: string; to: string } | null;
 		onPickDays?: (from: string, to: string) => void;
+		/** No runs yet: the name alone, what's there to start with taking the page. */
+		empty?: boolean;
 	} = $props();
 
 	const DAY = 86_400_000;
@@ -117,48 +120,50 @@
 			</p>
 		</div>
 	</div>
-	<!-- The parts of the project, each with what's in it: a strip, not cards. -->
-	<nav aria-label="Parts of the project" class="flex flex-wrap border-y">
-		{#each parts as part (part.label)}
-			<a
-				href={part.href}
-				class="group grid min-w-36 flex-1 gap-0.5 border-r px-4 py-3 transition-colors last:border-r-0 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
-			>
-				<span
-					class="flex items-center gap-1 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+	{#if !empty}
+		<!-- The parts of the project, each with what's in it: a strip, not cards. -->
+		<nav aria-label="Parts of the project" class="flex flex-wrap border-y">
+			{#each parts as part (part.label)}
+				<a
+					href={part.href}
+					class="group grid min-w-36 flex-1 gap-0.5 border-r px-4 py-3 transition-colors last:border-r-0 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
 				>
-					{part.label}
-					<ArrowUpRight
-						class="size-3 opacity-0 transition-opacity group-hover:opacity-100"
-					/>
-				</span>
-				<span class="text-2xl font-semibold tabular-nums">
-					{part.value.toLocaleString('en')}
-				</span>
-				<span
-					class={[
-						'truncate text-xs',
-						part.tone === 'running'
-							? 'text-state-running'
-							: part.tone === 'failed'
-								? 'text-state-failed'
-								: 'text-muted-foreground'
-					]}>{part.note}</span
-				>
-			</a>
-		{/each}
-	</nav>
-	<!-- Under the parts: the runs started each day. -->
-	<div class="w-full max-w-[28rem] min-w-0">
-		<p class="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-			Runs started
-		</p>
-		<RunCalendar
-			{activity}
-			days={CALENDAR_DAYS}
-			{project}
-			picked={pickedDays}
-			onPick={onPickDays}
-		/>
-	</div>
+					<span
+						class="flex items-center gap-1 text-xs font-medium tracking-wide text-muted-foreground uppercase"
+					>
+						{part.label}
+						<ArrowUpRight
+							class="size-3 opacity-0 transition-opacity group-hover:opacity-100"
+						/>
+					</span>
+					<span class="text-2xl font-semibold tabular-nums">
+						{part.value.toLocaleString('en')}
+					</span>
+					<span
+						class={[
+							'truncate text-xs',
+							part.tone === 'running'
+								? 'text-state-running'
+								: part.tone === 'failed'
+									? 'text-state-failed'
+									: 'text-muted-foreground'
+						]}>{part.note}</span
+					>
+				</a>
+			{/each}
+		</nav>
+		<!-- Under the parts: the runs started each day. -->
+		<div class="w-full max-w-[28rem] min-w-0">
+			<p class="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+				Runs started
+			</p>
+			<RunCalendar
+				{activity}
+				days={CALENDAR_DAYS}
+				{project}
+				picked={pickedDays}
+				onPick={onPickDays}
+			/>
+		</div>
+	{/if}
 </header>
