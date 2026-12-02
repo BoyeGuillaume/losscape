@@ -6,8 +6,10 @@
 	import type { Snippet } from 'svelte';
 
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
+	import { contourPaths } from '#lib/backdrop.js';
 	import {
 		appearance,
+		BACKDROPS,
 		CHART_COLUMNS,
 		CHART_SIZES,
 		CURVES,
@@ -96,6 +98,35 @@
 			<div class="h-2 w-9 rounded-sm bg-primary"></div>
 			<div class="h-1.5 w-12 rounded-full bg-muted-foreground/40"></div>
 			<div class="h-3 w-full rounded-sm bg-muted"></div>
+		</div>
+	</div>
+{/snippet}
+
+{#snippet backdropPreview(value: string)}
+	<!-- A page's top: its title and a table below, over the background or not. -->
+	<div class="relative isolate h-14 w-24 overflow-hidden rounded-md border bg-background">
+		{#if value === 'contours'}
+			<div
+				class="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,color-mix(in_oklch,var(--primary)_14%,transparent),transparent_70%)]"
+			></div>
+			<svg
+				class="absolute inset-0 -z-10 size-full [mask-image:linear-gradient(to_bottom,black,transparent_85%)] text-primary"
+				viewBox="0 0 400 250"
+				preserveAspectRatio="xMidYMin slice"
+				aria-hidden="true"
+			>
+				<g fill="none" stroke="currentColor" transform="scale(0.25)">
+					{#each contourPaths as d, i (i)}
+						<path {d} stroke-width="6" opacity={i % 4 === 0 ? 0.5 : 0.3} />
+					{/each}
+				</g>
+			</svg>
+		{/if}
+		<div class="m-1.5 h-1.5 w-10 rounded-full bg-foreground/60"></div>
+		<div class="mx-1.5 mt-3 grid gap-1">
+			{#each [0, 1, 2] as i (i)}<div
+					class="h-1 rounded-full bg-muted-foreground/25"
+				></div>{/each}
 		</div>
 	</div>
 {/snippet}
@@ -276,6 +307,16 @@
 					value,
 					label,
 					preview: palettePreview
+				}))
+			)}
+			{@render setting(
+				'backdrop',
+				'Background',
+				'Behind the top of the pages: faint contour lines, as on the sign-in screen',
+				Object.entries(BACKDROPS).map(([value, label]) => ({
+					value,
+					label,
+					preview: backdropPreview
 				}))
 			)}
 		</div>

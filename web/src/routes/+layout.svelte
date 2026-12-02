@@ -14,6 +14,7 @@
 	import { auth, loadMe } from '#lib/auth.svelte.js';
 	import AuthScreen from '#lib/components/app/AuthScreen.svelte';
 	import AppSidebar from '#lib/components/app/AppSidebar.svelte';
+	import PageBackdrop from '#lib/components/app/PageBackdrop.svelte';
 	import CommandPalette from '#lib/components/app/CommandPalette.svelte';
 	import ConnectionBanner from '#lib/components/app/ConnectionBanner.svelte';
 	import NotificationBell from '#lib/components/app/NotificationBell.svelte';
@@ -163,7 +164,9 @@
 			class={sidebarWidth.resizing ? '[&_*]:transition-none!' : ''}
 		>
 			<AppSidebar />
-			<Sidebar.Inset class="min-w-0">
+			<!-- isolate: the backdrop goes behind the page, not behind the inset's background. -->
+			<Sidebar.Inset class="isolate min-w-0">
+				{#if appearance.current.backdrop === 'contours'}<PageBackdrop />{/if}
 				<header
 					class="sticky top-0 z-40 flex h-12 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur"
 				>

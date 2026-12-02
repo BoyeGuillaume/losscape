@@ -18,6 +18,8 @@ export const PALETTES = {
 	rose: 'Rose',
 	violet: 'Violet'
 } as const;
+/** Behind the top of the pages: the sign-in screen's contour lines, faint, or nothing. */
+export const BACKDROPS = { contours: 'Contours', plain: 'Plain' } as const;
 /** Lines between points: straight, or curves through every point (not smoothing them). */
 export const CURVES = { straight: 'Straight', smooth: 'Curved' } as const;
 export const CHART_SIZES = {
@@ -37,6 +39,7 @@ export const CHART_COLUMNS = {
 export type Appearance = {
 	theme: keyof typeof THEMES;
 	palette: keyof typeof PALETTES;
+	backdrop: keyof typeof BACKDROPS;
 	curve: keyof typeof CURVES;
 	chartSize: keyof typeof CHART_SIZES;
 	columns: keyof typeof CHART_COLUMNS;
@@ -49,6 +52,7 @@ export type Appearance = {
 export const DEFAULTS: Appearance = {
 	theme: 'system',
 	palette: 'losscape',
+	backdrop: 'contours',
 	curve: 'straight',
 	chartSize: 'medium',
 	columns: 'auto',
@@ -76,6 +80,8 @@ export function parseAppearance(raw: unknown): Partial<Appearance> {
 	if (theme) out.theme = theme;
 	const palette = pick(PALETTES, r.palette);
 	if (palette) out.palette = palette;
+	const backdrop = pick(BACKDROPS, r.backdrop);
+	if (backdrop) out.backdrop = backdrop;
 	const curve = pick(CURVES, r.curve);
 	if (curve) out.curve = curve;
 	const chartSize = pick(CHART_SIZES, r.chartSize);
