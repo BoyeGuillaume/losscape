@@ -15,11 +15,11 @@ import sys
 import threading
 import time
 import warnings
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from lsc import _credentials, _model, _native
+from lsc import _credentials, _model, _model_jax, _native
 from lsc.utils import random_name
 
 _PROJECT_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
@@ -311,15 +311,24 @@ class Run:
         kwargs: Mapping[str, Any] | None = None,
         name: str = "model",
         path: str | None = None,
+        variables: Any = None,
+        fn: Callable[..., Any] | None = None,
     ) -> None:
         """Record what a model is made of: for its page on the run's Model tab, and as
         metrics (``model/params``, ``model/trainable_params``, ``model/size_bytes``,
         ``model/flops``; ``model/<name>/...`` for a model with its own name).
 
-        Takes any ``torch.nn.Module``. With ``args`` and/or ``kwargs``, also runs it once
-        as ``model(*args, **kwargs)`` for input and output shapes and FLOPs: in eval mode,
-        without gradients, with its modes and random state put back. A single value for
-        ``args`` is one argument. Inputs are not moved to the model's device or uploaded;
+        Takes a ``torch.nn.Module``, or a JAX model: a Flax NNX module, a Flax Linen module
+        (with its ``variables``, or without: their shapes are worked out), an Equinox module,
+        or any pytree of arrays (Haiku's parameters, say: with ``fn``, the function that
+        applies them, called as ``fn(model, *args, **kwargs)``).
+
+        With ``args`` and/or ``kwargs``, also runs it once for input and output shapes and
+        FLOPs, each module's and in total (of a forward pass, for that input). PyTorch: as
+        ``model(*args, **kwargs)``, in eval mode, without gradients, with its modes and random
+        state put back. JAX: FLOPs are XLA's, from the lowered computation (nothing is
+        compiled); NNX state is put back, a Linen module is traced, not run. A single value
+        for ``args`` is one argument. Inputs are not moved to the model's device or uploaded;
         nor are its weights.
 
         Call it again when the model changes (say, after unfreezing layers): the metrics
@@ -328,8 +337,12 @@ class Run:
 
         Problems with the model become warnings, so they never stop a training.
         """
-        if not _model.is_module(model):
-            raise TypeError(f"describe_model() takes a torch.nn.Module, got {type(model).__name__}")
+        torch = _model.is_module(model)
+        if not torch and not _model_jax.is_jax_model(model):
+            raise TypeError(
+                "describe_model() takes a torch.nn.Module, a Flax or Equinox module, or a "
+                f"pytree of arrays, got {type(model).__name__}"
+            )
         if not name or not isinstance(name, str):
             raise ValueError("name must be a non-empty string")
         native = self._native
@@ -339,7 +352,12 @@ class Run:
             self._warn_fork()
             return
         try:
-            description = _model.describe(model, args=args, kwargs=kwargs, path=path)
+            if torch:
+                description = _model.describe(model, args=args, kwargs=kwargs, path=path)
+            else:
+                description = _model_jax.describe(
+                    model, args=args, kwargs=kwargs, variables=variables, fn=fn, path=path
+                )
             if description.get("forward_error"):
                 _say(f"model {name}: no shapes: {description['forward_error']}")
             description["step"] = self._step

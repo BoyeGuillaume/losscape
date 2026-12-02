@@ -14,9 +14,13 @@ export type KeyStat = {
 	distinct: number;
 };
 
+/** A summary field (a metric's last value, mostly): runs having it, and its range if numeric. */
+export type SummaryStat = { key: string; runs: number; min?: number; max?: number };
+
 export type Catalog = {
 	config: KeyStat[];
 	summaryKeys: string[];
+	summary: SummaryStat[];
 	states: ValueCount[];
 	tags: ValueCount[];
 	aliases: ValueCount[];
@@ -52,7 +56,7 @@ class Counter {
 
 export function buildCatalog(runs: RunSummary[]): Catalog {
 	const config = new Map<string, { runs: number; values: Counter }>();
-	const summary = new Set<string>();
+	const summary = new Map<string, SummaryStat>();
 	const [states, tags, aliases, groups] = [
 		new Counter(),
 		new Counter(),
@@ -67,7 +71,15 @@ export function buildCatalog(runs: RunSummary[]): Catalog {
 			stat.runs++;
 			stat.values.add(value);
 		}
-		for (const key of flat.summary.keys()) summary.add(key);
+		for (const [key, value] of flat.summary) {
+			let stat = summary.get(key);
+			if (!stat) summary.set(key, (stat = { key, runs: 0 }));
+			stat.runs++;
+			if (typeof value === 'number' && Number.isFinite(value)) {
+				stat.min = Math.min(stat.min ?? value, value);
+				stat.max = Math.max(stat.max ?? value, value);
+			}
+		}
 		states.add(run.state);
 		run.tags.forEach((t) => tags.add(t));
 		run.aliases.forEach((a) => aliases.add(a));
@@ -82,7 +94,8 @@ export function buildCatalog(runs: RunSummary[]): Catalog {
 				distinct: s.values.distinct
 			}))
 			.sort((a, b) => a.key.localeCompare(b.key)),
-		summaryKeys: [...summary].sort(),
+		summaryKeys: [...summary.keys()].sort(),
+		summary: [...summary.values()].sort((a, b) => a.key.localeCompare(b.key)),
 		states: states.top(),
 		tags: tags.top(),
 		aliases: aliases.top(),

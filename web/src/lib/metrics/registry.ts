@@ -114,6 +114,11 @@ export const BUILTIN: MetricDef[] = [
 	{ name: 'model/*params', kind: 'describe', spec: { unit: { preset: 'count' } } },
 	{ name: 'model/*flops', kind: 'describe', spec: { unit: { preset: 'flops' } } },
 	{ name: 'model/*size_bytes', kind: 'describe', spec: { unit: { preset: 'bytes' } } },
+	// The figures of a model described with the default name, as columns and in charts.
+	{ name: 'model/params', kind: 'describe', spec: { label: 'Parameters' } },
+	{ name: 'model/trainable_params', kind: 'describe', spec: { label: 'Trainable parameters' } },
+	{ name: 'model/flops', kind: 'describe', spec: { label: 'FLOPs (forward)' } },
+	{ name: 'model/size_bytes', kind: 'describe', spec: { label: 'Model size' } },
 	// Names say what is measured; the unit is here (see crates/losscape-client/src/system.rs).
 	{
 		name: 'system/*util',

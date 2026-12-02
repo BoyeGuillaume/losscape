@@ -27,9 +27,11 @@ The first two columns are always there: a checkbox, and the run's name (with its
   ones most runs have. Hidden metrics are left out. See
   [Charts and metrics](charts.md#metric-settings).
 
-**Columns** adds or removes any of them: run fields (**Group** among them), every config key,
-and every summary value, with nested keys joined by dots (`optimizer.lr`). Type in it to find
-one. **Reset to defaults** goes back to the default columns.
+**Columns** adds or removes any of them: run fields (**Group** among them), the described
+model's figures (**Model**: Parameters, Trainable parameters, FLOPs, Model size, from
+`run.describe_model()`), every config key, and every summary value, with nested keys joined by
+dots (`optimizer.lr`). Type in it to find one, by key or by name. **Reset to defaults** goes
+back to the default columns.
 
 Hover a column's header for its menu (the three dots): **Sort ascending**, **Sort descending**,
 **Pin to the left** (it stays in view as you scroll sideways), **Hide column**, and **Move
@@ -85,11 +87,16 @@ The fields:
 | `summary.<key>` | a summary value: `summary.val/acc` |
 
 Any other name is looked up in the config, then in the summary: `lr < 1e-3` works when the
-config has `lr`.
+config has `lr`. A summary holds each metric's last value, so the figures of a model described
+with `run.describe_model()` can be filtered on by name: `model/params`, `model/trainable_params`,
+`model/flops` and `model/size_bytes` (`model/<name>/params` and so on, for a model given a
+name). Suggestions list them with the range of their values among the runs.
 
 - Text comparisons ignore case, and so do regular expressions: `name ~ "^bert"`.
 - Values are numbers, `true`, `false`, `null`, words, or "quoted text" (`\"` for a quote
-  inside).
+  inside). Compared with a number, a value can be written short: `k` thousands, `M` millions,
+  `B` (or `G`) billions, `T` trillions. `model/params > 1.5B` keeps the runs of models over
+  1.5 billion parameters; compared with text, `7B` is text (`name:7B`).
 - `tag:x` and `tag=x` mean one of the run's tags is `x`; `tag!=x` means none is.
 - Dates compare: `created:2026-11-12` is the runs started that day (`created:2026-11` that
   month), `created:2026-11-10..2026-11-18` those started from one day to the other (both
@@ -263,12 +270,49 @@ and paths (`optimizer.lr`). The download button saves the whole config as a YAML
 
 ### Model
 
-What the SDK recorded about the run's models: parameters (and how many are trainable), size in
-memory, data types and devices, an estimate of flops when it was given an input, and the input
-and output shapes. Below, the model's modules as a tree, with their shapes, parameters and
-share of the model. Identical blocks show as one (`× 12`): **Every layer** lists each. **Find a
-module** searches the tree. With several models, buttons above choose one. Weights are never
-uploaded.
+What the SDK recorded about the run's models, from PyTorch or JAX: parameters (and how many are
+trainable), size in memory, data types and devices, an estimate of FLOPs when it was given an
+input, and the input and output shapes. With several models, buttons above choose one. Weights
+are never uploaded. Then:
+
+- **Flow**: every module in the order it ran, those inside another drawn inside it, with the
+  shapes passed between them and each one's FLOPs (or parameters). Identical blocks show once
+  (`× 21`). Click a module to show it by share.
+- **Modules by share**, in FLOPs or parameters:
+  - **Tree**: the modules as rows of boxes, each as wide as its share, what's in it below it.
+    Click one to look inside; the path above goes back.
+  - **Class**: the same, grouped by class of module (`Linear`, `LlamaAttention`, `RMSNorm`...),
+    as a bar and a table. Each class counts what its modules do themselves: the linear layers
+    inside an attention block count as `Linear`, and the attention keeps its own matrix products.
+    So the classes add up to the whole model.
+
+  Colours follow classes: the classes doing the most get the chart's colours, everywhere.
+- **Modules**: the tree as a table, with shapes, parameters and FLOPs (`each`, for repeated
+  blocks) and share of the model. Identical blocks show as one (`× 12`): **Every layer** lists
+  each. **Find a module** searches the tree.
+- **Computation**: the graph of what ran in the forward pass and what fed what, left to right in
+  the order it ran. Wires go around what's in their way, into an open module through its left
+  side and out through its right. Something feeding many things far away (a rotary embedding
+  into every layer) is drawn next to each as a reference, `↳ rotary_emb`: click it to go to it. Innermost modules are boxes, with their output shape and
+  FLOPs. The operations between them are nodes of their own: additions (`+`), products (`×`,
+  `@` for matrix products), concatenations, softmax, attention... Reshapes and type casts pass
+  their input on and aren't shown.
+  - Modules start closed or open, as much as stays readable. Click one to open it: what's in it
+    is drawn in a box, whose title closes it again. **Open all** opens everything, **Reset**
+    goes back.
+  - Identical blocks one after another (a transformer's layers) are one node, `× 21`: clicking
+    it opens the first and leaves the others as a chain after it; **each of them** shows them
+    all.
+  - Scroll or drag to move, Ctrl (⌘ on a Mac) + scroll or pinch to zoom. The buttons at the
+    bottom left zoom, fit the graph, and make it fullscreen. **Shapes** writes each tensor's
+    shape on its edge.
+
+  The graph is recorded when the model is described with an input. Python loops over a sequence
+  can make it very long: past 20,000 nodes, only the first are kept.
+
+FLOPs are those of one forward pass for the input the model was described with, a multiply-add
+counting 2: a training step costs about three times that. Runs whose model was described by an
+older SDK have FLOPs in total only, so only parameters are broken down.
 
 ### Checkpoints
 

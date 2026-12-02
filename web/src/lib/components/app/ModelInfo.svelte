@@ -22,6 +22,8 @@
 	import { BYTES, COUNT, FLOPS, formatUnit } from '#lib/units.js';
 	import CodeBlock from './CodeBlock.svelte';
 	import EmptyCard from './EmptyCard.svelte';
+	import ModelCompute from './ModelCompute.svelte';
+	import ModelGraph from './ModelGraph.svelte';
 	import ErrorCard from './ErrorCard.svelte';
 
 	/** Seconds between looks while a run is going: a model can be described at any time. */
@@ -114,7 +116,7 @@
 			'model = torch.nn.Sequential(torch.nn.Linear(10, 32), torch.nn.ReLU(), torch.nn.Linear(32, 2))',
 			'',
 			`run = lsc.init(project=${JSON.stringify(project)})`,
-			'# Layers and parameters; args and kwargs add shapes and FLOPs.',
+			'# Layers and parameters; args and kwargs add shapes and FLOPs (JAX models too).',
 			'run.describe_model(model, args=torch.zeros(1, 10))',
 			'run.finish()'
 		].join('\n')
@@ -136,8 +138,9 @@
 {:else if !model}
 	<EmptyCard icon={Boxes} title="No model described">
 		{#snippet description()}
-			Give the SDK any <code class="font-mono text-xs">torch.nn.Module</code> to record its layers,
-			parameters and shapes. Its weights are never uploaded.
+			Give the SDK a <code class="font-mono text-xs">torch.nn.Module</code>, a Flax (NNX or
+			Linen) or Equinox module, or a JAX pytree, to record its layers, parameters, shapes and
+			FLOPs. Its weights are never uploaded.
 		{/snippet}
 		<CodeBlock code={example} lang="python" />
 	</EmptyCard>
@@ -218,6 +221,11 @@
 		</p>
 	{/if}
 
+	<div class="mb-8 min-w-0 border-t pt-6">
+		<ModelCompute {model} />
+	</div>
+
+	<h3 class="mb-2 text-[15px] font-semibold tracking-tight">Modules</h3>
 	<div class="mb-2 flex flex-wrap items-center gap-2">
 		<div class="relative w-full sm:w-72">
 			<Search
@@ -258,16 +266,17 @@
 
 	<div class="overflow-x-auto border-y text-sm" role="tree" aria-label="Modules">
 		<div
-			class="grid min-w-[46rem] grid-cols-[minmax(0,1fr)_16rem_6rem_6rem] items-center gap-3 border-b bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground"
+			class="grid min-w-[52rem] grid-cols-[minmax(0,1fr)_16rem_6rem_6rem_6rem] items-center gap-3 border-b bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground"
 		>
 			<span>Module</span>
 			<span>Input → output</span>
 			<span class="text-right">Parameters</span>
+			<span class="text-right">FLOPs</span>
 			<span>Share</span>
 		</div>
 		{#each rows as row (row.id)}
 			<div
-				class="grid min-h-8 min-w-[46rem] grid-cols-[minmax(0,1fr)_16rem_6rem_6rem] items-center gap-3 border-b px-3 py-1 last:border-b-0 hover:bg-muted/50"
+				class="grid min-h-8 min-w-[52rem] grid-cols-[minmax(0,1fr)_16rem_6rem_6rem_6rem] items-center gap-3 border-b px-3 py-1 last:border-b-0 hover:bg-muted/50"
 				role="treeitem"
 				aria-selected="false"
 				aria-expanded={row.expandable ? row.expanded : undefined}
@@ -378,6 +387,16 @@
 						>
 					{/if}
 				</span>
+				<span class="text-right font-mono text-xs tabular-nums">
+					{#if row.node?.flops}
+						<span title={exact(row.node.flops)}
+							>{formatUnit(
+								row.node.flops,
+								FLOPS
+							)}{#if row.node.repeat}&nbsp;each{/if}</span
+						>
+					{/if}
+				</span>
 				<span>
 					{#if row.node && row.node.params > 0 && model.params > 0 && row.depth > 0}
 						{@const share = Math.min(1, (row.node.params * row.copies) / model.params)}
@@ -408,4 +427,23 @@
 			This model is very large: the deepest modules weren't recorded. Totals are complete.
 		</p>
 	{/if}
+
+	<section class="mt-8 min-w-0 border-t pt-6" aria-labelledby="model-graph">
+		<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+			<h3 id="model-graph" class="text-[15px] font-semibold tracking-tight">Computation</h3>
+			<p class="text-xs text-muted-foreground">
+				What ran in its forward pass, and what fed what: modules, and the operations between
+				them (additions, products, concatenations...).
+			</p>
+		</div>
+		{#if model.graph?.nodes.length}
+			<ModelGraph {model} />
+		{:else}
+			<p class="text-sm text-muted-foreground">
+				{model.input === undefined
+					? 'Describe the model with an input (args=...) to record its computation.'
+					: 'Its computation was not recorded: describe it again with a newer SDK.'}
+			</p>
+		{/if}
+	</section>
 {/if}

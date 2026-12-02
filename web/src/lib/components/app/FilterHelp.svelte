@@ -19,6 +19,8 @@
 			<dd>compare numbers: = != &lt; &lt;= &gt; &gt;=</dd>
 			<dt class="font-mono text-foreground">summary.val/acc &gt; 0.9</dt>
 			<dd>any config or summary key</dd>
+			<dt class="font-mono text-foreground">model/params &gt; 1.5B</dt>
+			<dd>the described model: also model/flops, model/size_bytes; 300M, 20k, 2T</dd>
 			<dt class="font-mono text-foreground">tag:baseline</dt>
 			<dd>also state:, alias:, group:, name:</dd>
 			<dt class="font-mono text-foreground">created:2026-11-12</dt>

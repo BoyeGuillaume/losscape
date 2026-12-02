@@ -85,6 +85,32 @@ export type ModelNode = {
 	/** Children left out of a very large model. */
 	hidden_children?: number;
 	shared_with?: string;
+	/** Forward FLOPs of one call, its children's included, for the example input. */
+	flops?: number;
+	/** When it first ran in the forward pass, among the others (0 first). */
+	order?: number;
+};
+/** One thing that ran in a model's forward pass, or its inputs and output. */
+export type ModelGraphNode = {
+	kind: 'input' | 'output' | 'module' | 'op';
+	/** A module's path (an innermost one: what's in it isn't recorded). */
+	path?: string;
+	/** An operation's name: add, mul, cat, softmax, gelu... */
+	op?: string;
+	/** The module an operation ran in ('' the model). */
+	scope?: string;
+	/** An input's name. */
+	label?: string;
+	/** What it gave. */
+	shape?: string;
+};
+export type ModelGraph = {
+	nodes: ModelGraphNode[];
+	/** What fed what, by index in `nodes`. */
+	edges: [number, number][];
+	/** Class and FLOPs of each module the nodes are in, by path. */
+	modules: Record<string, [string, number | null]>;
+	truncated?: boolean;
 };
 export type ModelDescription = {
 	class: string;
@@ -104,6 +130,10 @@ export type ModelDescription = {
 	flops?: number;
 	forward_error?: string;
 	truncated?: boolean;
+	/** What it was described from: torch, flax.nnx, flax.linen, equinox, pytree. */
+	framework?: string;
+	/** Its computation, when it was run with an input. */
+	graph?: ModelGraph;
 };
 
 export type RunDetail = RunSummary & {

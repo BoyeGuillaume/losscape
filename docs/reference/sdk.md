@@ -116,20 +116,22 @@ lsc.log(data, step=None, commit=None) -> None
 ### Run.describe_model
 
 ```python
-run.describe_model(model, *, args=None, kwargs=None, name="model", path=None) -> None
+run.describe_model(model, *, args=None, kwargs=None, name="model", path=None, variables=None, fn=None) -> None
 ```
 
-Records what a `torch.nn.Module` is made of, for the run's Model tab, and logs `model/params`,
+Records what a model is made of, for the run's Model tab, and logs `model/params`,
 `model/trainable_params`, `model/size_bytes` and `model/flops` at the current step.
 
 | Parameter | What |
 |---|---|
-| `model` | A `torch.nn.Module`, also inside `DistributedDataParallel`, `DataParallel` or `torch.compile` |
-| `args`, `kwargs` | Inputs to run it once with, for shapes and FLOPs. A tuple is several arguments, any other value one |
+| `model` | A `torch.nn.Module`, also inside `DistributedDataParallel`, `DataParallel` or `torch.compile`; a Flax NNX or Linen module; an Equinox module; or a pytree of arrays |
+| `args`, `kwargs` | Inputs to run it once with, for shapes and FLOPs, by module and in total. A tuple is several arguments, any other value one |
+| `variables` | A Flax Linen module's variables. Without them, their shapes are worked out from `args` |
+| `fn` | For a pytree: the function applying it, called as `fn(model, *args, **kwargs)`, for its FLOPs and output |
 | `name` | Which model, when there are several: its metrics are `model/<name>/...` |
 | `path` | Where it's kept, such as a checkpoint's link |
 
-Raises `TypeError` if `model` isn't a module, `ValueError` for an empty `name`. Problems with the
+Raises `TypeError` if `model` isn't one of these, `ValueError` for an empty `name`. Problems with the
 model only give a warning.
 
 ```python

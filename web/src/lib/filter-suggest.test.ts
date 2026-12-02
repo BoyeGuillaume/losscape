@@ -104,3 +104,24 @@ describe('literal', () => {
 		expect(literal('1e-3'), 'text that looks like a number').toBe('"1e-3"');
 	});
 });
+
+describe("a described model's figures", () => {
+	const models = [
+		run('small', {}, { summary: { 'model/params': 124e6, 'model/flops': 3e11 } }),
+		run('big', {}, { summary: { 'model/params': 1.1e9, 'model/flops': 2e12 } })
+	];
+	const catalog = buildCatalog(models);
+
+	it('are suggested by the name they are logged as, with their range', () => {
+		const items = suggest('par', 3, catalog).items;
+		expect(items[0]).toMatchObject({
+			insert: 'model/params',
+			detail: 'model parameters · 2 runs · 124M – 1.1B'
+		});
+		expect(suggest('flo', 3, catalog).items[0]).toMatchObject({ insert: 'model/flops' });
+		// Other summary fields say how many runs have them, and from what to what.
+		expect(
+			suggest('val', 3, buildCatalog(runs)).items.find((i) => i.insert === 'summary.val/acc')
+		).toMatchObject({ detail: '3 runs · 0.9' });
+	});
+});

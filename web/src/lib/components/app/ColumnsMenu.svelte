@@ -5,6 +5,8 @@
 	import { buttonVariants } from '#lib/components/ui/button/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { isModelMetric } from '#lib/metrics/registry.js';
+	import { currentRegistry } from '#lib/metrics/store.svelte.js';
 	import { availableKeys, BASE_COLUMNS, column } from '#lib/runs/columns.js';
 
 	let {
@@ -25,18 +27,24 @@
 
 	let query = $state('');
 	const keys = $derived(availableKeys(runs));
+	/** A summary column's metric label (`Parameters` for model/params), if it has one. */
+	const labelOf = (id: string) =>
+		id.startsWith('summary.') ? currentRegistry().describe(id.slice(8)).label : null;
 	const choices = $derived.by(() => {
 		const q = query.trim().toLowerCase();
+		const summary = keys.summary.map((k) => `summary.${k}`);
+		const model = (id: string) => isModelMetric(id.slice('summary.'.length));
 		const groups: [string, string[]][] = [
 			['Run', BASE_COLUMNS],
+			// What run.describe_model() recorded: parameters, FLOPs, size.
+			['Model', summary.filter(model)],
 			['Config', keys.config.map((k) => `config.${k}`)],
-			['Summary', keys.summary.map((k) => `summary.${k}`)]
+			['Summary', summary.filter((id) => !model(id))]
 		];
+		const found = (id: string) =>
+			!q || id.toLowerCase().includes(q) || !!labelOf(id)?.toLowerCase().includes(q);
 		return groups
-			.map(([label, ids]): [string, string[]] => [
-				label,
-				ids.filter((id) => !q || id.toLowerCase().includes(q)).slice(0, 100)
-			])
+			.map(([label, ids]): [string, string[]] => [label, ids.filter(found).slice(0, 100)])
 			.filter(([, ids]) => ids.length);
 	});
 </script>
@@ -64,7 +72,14 @@
 						closeOnSelect={false}
 						onCheckedChange={(on) => onSet(id, on)}
 					>
-						<span class="truncate">{column(id).label}</span>
+						{@const label = labelOf(id)}
+						<span class="truncate">{label ?? column(id).label}</span>
+						{#if label}
+							<span
+								class="ml-auto truncate font-mono text-[11px] text-muted-foreground"
+								>{column(id).label}</span
+							>
+						{/if}
 					</DropdownMenu.CheckboxItem>
 				{/each}
 			</DropdownMenu.Group>

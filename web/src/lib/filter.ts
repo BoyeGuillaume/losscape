@@ -5,10 +5,12 @@
 //   op        :  contains (strings), has (tags, aliases), equals (numbers)
 //             =  !=  <  <=  >  >=  ~ (regular expression)
 //   field     name, state, group, tag, alias, id, steps, created, config.<key>,
-//             summary.<key>; any other name is looked up in config, then summary
+//             summary.<key>; any other name is looked up in config, then summary (a metric's
+//             last value: model/params, model/flops from describe_model)
 //   combine   and (or juxtaposition), or, not, parentheses
 //
-// Values are numbers, true/false/null, bare words or "quoted strings". Comparing a missing
+// Values are numbers (compared with numbers, also written short: 1.5B, 300M, 20k), true/false/
+// null, bare words or "quoted strings". Comparing a missing
 // value is false (`!=` is true). `created` is the run's start, local time, as
 // `2026-11-12 14:05`: `created:2026-11-12` is a day, dates order (`created >= 2026-11`), and
 // `created:2026-11-10..2026-11-18` is a range, both ends included.
@@ -209,8 +211,22 @@ export function fieldValue(run: RunSummary, field: string): unknown {
 	return flat.config.has(field) ? flat.config.get(field) : flat.summary.get(field);
 }
 
+/** A number written short, `1.5B`, `300M`, `20k`: thousands up to trillions. */
+const SCALED = /^(-?\d+(?:\.\d+)?(?:e-?\d+)?)([kKMBGT])$/;
+const SCALES: Record<string, number> = { k: 1e3, K: 1e3, M: 1e6, B: 1e9, G: 1e9, T: 1e12 };
+
+/** `1.5B` as 1.5e9; null if it isn't written like that. */
+export function scaledNumber(text: string): number | null {
+	const m = SCALED.exec(text);
+	return m ? Number(m[1]) * SCALES[m[2]] : null;
+}
+
 function compareOne(actual: unknown, op: Op, expected: Value, regex?: RegExp): boolean {
 	if (op === '~') return actual != null && regex!.test(String(actual));
+	// Compared with a number, `1.5B` is one (compared with text, it's text: `name:7B`).
+	if (typeof actual === 'number' && typeof expected === 'string') {
+		expected = scaledNumber(expected) ?? expected;
+	}
 	if (typeof actual === 'number' && typeof expected === 'number') {
 		switch (op) {
 			case ':':

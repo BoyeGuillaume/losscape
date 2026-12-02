@@ -232,17 +232,38 @@ run = lsc.init(project="mnist", code_dir="/home/me/code/mnist")
 
 ## Model descriptions
 
-`run.describe_model()` records what a `torch.nn.Module` is made of, for the run's Model tab: its
-layers, parameters, dtypes and devices.
+`run.describe_model()` records what a model is made of, for the run's Model tab: its layers,
+parameters, dtypes and devices, and with an input, each layer's shapes and FLOPs.
 
 ```python
 run.describe_model(model, args=(torch.zeros(1, 1, 28, 28),))
 ```
 
+It takes a PyTorch module or a JAX model:
+
+| Model | How |
+|---|---|
+| `torch.nn.Module` | `run.describe_model(model, args=x)` |
+| Flax NNX module | `run.describe_model(model, args=x)` |
+| Flax Linen module | `run.describe_model(module, args=x, variables=variables)`; without `variables`, their shapes are worked out from `x` |
+| Equinox module | `run.describe_model(model, args=x)` |
+| Any pytree of arrays (Haiku, plain JAX) | `run.describe_model(params, args=x, fn=apply)`, run as `fn(params, *args, **kwargs)`; its dicts and lists are the "modules" |
+
 - With `args` and/or `kwargs`, it also runs the model once as `model(*args, **kwargs)`, for each
-  layer's input and output shapes and the FLOPs: in eval mode, without gradients, with its modes
-  and random state put back. A tuple is several arguments; any other value is one. Inputs aren't
-  moved to the model's device: put them there yourself.
+  layer's input and output shapes and FLOPs, each module's and in total. A tuple is several
+  arguments; any other value is one. Inputs aren't moved to the model's device: put them there
+  yourself.
+  - PyTorch: in eval mode, without gradients, with its modes and random state put back. FLOPs
+    are PyTorch's counter's.
+  - JAX: FLOPs are XLA's estimate for the lowered computation; nothing is compiled. An NNX model
+    runs in eval mode and its state (batch statistics, say) is put back; a Linen module is
+    traced, not run.
+- FLOPs are those of one forward pass for that input, a multiply-add counting 2. A training step
+  costs about three times that.
+- That forward pass also records the graph of its computation, for the Model tab: each call of
+  an innermost module, the operations between modules (additions, products, concatenations...)
+  and what fed what. PyTorch's are followed tensor by tensor; JAX's come from the traced
+  program, an operation like `jax.nn.gelu` as one node.
 - It's also logged as metrics at the current step, without advancing it: `model/params`,
   `model/trainable_params`, `model/size_bytes` and, with a forward pass, `model/flops`.
 - `name` tells several models apart (default `model`): `name="encoder"` logs
@@ -253,7 +274,7 @@ run.describe_model(model, args=(torch.zeros(1, 1, 28, 28),))
 - Models wrapped in `DistributedDataParallel`, `DataParallel` or `torch.compile` are described as
   the model inside.
 
-Only names, shapes and counts are recorded: never weights or inputs. Anything other than a module
+Only names, shapes and counts are recorded: never weights or inputs. Anything other than a model
 raises `TypeError`; a problem with the model itself only becomes a warning, so it never stops a
 training.
 

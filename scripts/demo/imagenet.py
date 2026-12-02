@@ -12,12 +12,14 @@ from .common import (
     DAY,
     HOUR,
     Run,
+    add_flops,
     environment,
     folded,
     group,
     layer_norm,
     leaf,
     linear,
+    real_model,
     stamp,
     system,
     traceback,
@@ -76,23 +78,26 @@ def bn(name, c):
     )
 
 
-def describe(tree, batch, gflops, cls):
+def describe(tree, batch, gflops, cls, key=None):
     params = tree["params"]
-    return {
-        "class": cls,
-        "params": params,
-        "trainable_params": tree["trainable"],
-        "buffers": 0 if cls != "ResNet" else 53_120,
-        "size_bytes": params * 4,
-        "dtypes": ["float32"],
-        "devices": ["cuda:0"],
-        "wrappers": ["DistributedDataParallel"],
-        "input": f"[{batch}, 3, 224, 224]",
-        "output": f"[{batch}, 1000]",
-        "flops": int(gflops * 1e9 * batch),
-        "step": 0,
-        "tree": tree,
-    }
+    estimated = add_flops(
+        {
+            "class": cls,
+            "params": params,
+            "trainable_params": tree["trainable"],
+            "buffers": 0 if cls != "ResNet" else 53_120,
+            "size_bytes": params * 4,
+            "dtypes": ["float32"],
+            "devices": ["cuda:0"],
+            "wrappers": ["DistributedDataParallel"],
+            "input": f"[{batch}, 3, 224, 224]",
+            "output": f"[{batch}, 1000]",
+            "flops": int(gflops * 1e9 * batch),
+            "step": 0,
+            "tree": tree,
+        }
+    )
+    return real_model(estimated, key) if key else estimated
 
 
 def resnet(depth, batch):
@@ -101,7 +106,7 @@ def resnet(depth, batch):
     expansion = 4 if bottleneck else 1
     relu = leaf("relu", "ReLU", 0, "inplace=True")
     children = [
-        conv("conv1", 3, 64, 7, 2),
+        {**conv("conv1", 3, 64, 7, 2), "output": f"[{batch}, 64, 112, 112]"},
         bn("bn1", 64),
         relu,
         leaf("maxpool", "MaxPool2d", 0, "kernel_size=3, stride=2, padding=1"),
@@ -146,10 +151,12 @@ def resnet(depth, batch):
         )
     children += [
         leaf("avgpool", "AdaptiveAvgPool2d", 0, "output_size=(1, 1)"),
-        linear("fc", cin, 1000),
+        {**linear("fc", cin, 1000), "output": f"[{batch}, 1000]"},
     ]
     tree = group("", "ResNet", children, inp=f"[{batch}, 3, 224, 224]", out=f"[{batch}, 1000]")
-    return describe(tree, batch, {18: 1.82, 50: 4.11, 152: 11.58}[depth], "ResNet")
+    return describe(
+        tree, batch, {18: 1.82, 50: 4.11, 152: 11.58}[depth], "ResNet", f"resnet{depth}"
+    )
 
 
 def vit(dim, depth, batch):
@@ -195,12 +202,14 @@ def vit(dim, depth, batch):
             out=f"[{batch}, 197, {dim}]",
         ),
         layer_norm("norm", dim),
-        linear("head", dim, 1000),
+        {**linear("head", dim, 1000), "output": f"[{batch}, 1000]"},
     ]
     tree = group(
         "", "VisionTransformer", children, inp=f"[{batch}, 3, 224, 224]", out=f"[{batch}, 1000]"
     )
-    return describe(tree, batch, {384: 4.6, 768: 17.6, 1024: 61.6}[dim], "VisionTransformer")
+    return describe(
+        tree, batch, {384: 4.6, 768: 17.6, 1024: 61.6}[dim], "VisionTransformer", f"vit-{dim}"
+    )
 
 
 def convnext_t(batch):
@@ -251,17 +260,22 @@ def convnext_t(batch):
         for i in (1, 2, 3)
     ]
     stages = [
-        group(str(s), "Sequential", folded([block(i, dims[s]) for i in range(depths[s])]))
+        group(
+            str(s),
+            "Sequential",
+            folded([block(i, dims[s]) for i in range(depths[s])]),
+            out=f"[{batch}, {dims[s]}, {56 >> s}, {56 >> s}]",
+        )
         for s in range(4)
     ]
     children = [
         group("downsample_layers", "ModuleList", [stem, *downs]),
         group("stages", "ModuleList", stages),
         layer_norm("norm", 768),
-        linear("head", 768, 1000),
+        {**linear("head", 768, 1000), "output": f"[{batch}, 1000]"},
     ]
     tree = group("", "ConvNeXt", children, inp=f"[{batch}, 3, 224, 224]", out=f"[{batch}, 1000]")
-    return describe(tree, batch, 4.47, "ConvNeXt")
+    return describe(tree, batch, 4.47, "ConvNeXt", "convnext-t")
 
 
 # ---- Training ------------------------------------------------------------------------------
@@ -440,7 +454,7 @@ def make(server, spec):
         spec, gpu="NVIDIA A100-SXM4-80GB", cpu=cpu, packages=PACKAGES, details=details
     )
     run.init(PROJECT, env)
-    run.flush(models={spec["arch"]: spec["model"]})
+    run.describe_model(spec["model"], spec["start_ms"])
     end, last_val, best, train_loss, last_step = train(run)
     for line in spec.get("ending", lambda end, step: [])(end, last_step):
         run.say(*line)

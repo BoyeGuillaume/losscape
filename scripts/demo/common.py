@@ -3,9 +3,12 @@ the past (the SDK stamps "now"), checkpoints, system metrics, module trees, and 
 runs at their real times afterwards (in the database: a development server's only).
 """
 
+import gzip
 import json
+import math
 import os
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -128,7 +131,17 @@ class Run:
     def say(self, t: float, text: str, stderr: bool = False) -> None:
         self.console.append((int(t), 2 if stderr else 1, text))
 
+    def describe_model(self, description: dict, t: float) -> None:
+        """As `run.describe_model(model, args=...)` does: the description, and its figures as
+        metrics at step 0 (in the run's summary too, as their last values)."""
+        self.model_metrics = model_metrics(description)
+        for key, value in self.model_metrics.items():
+            self.log(key, 0, t, value)
+        self.flush(models={"model": description})
+
     def flush(self, summary=None, models=None) -> None:
+        if summary is not None:
+            summary = {**getattr(self, "model_metrics", {}), **summary}
         while self.points or self.console or summary or models:
             chunk, self.points = self.points[:200_000], self.points[200_000:]
             lines, self.console = self.console[:20_000], self.console[20_000:]
@@ -374,3 +387,135 @@ def backdate(runs: list[dict]) -> None:
                     (at_ms / 1000 - 60, at_ms / 1000, run["id"], step),
                 )
         db.execute("DELETE FROM notifications WHERE run_id = ANY(%s)", ([r["id"] for r in runs],))
+
+
+# ---- FLOPs of a described model (what the SDK counts in a forward pass) ---------------------
+
+
+def _positions(shape: str | None) -> tuple[int, int, int] | None:
+    """(positions, sequence, width) a shape like "[256, 64, 56, 56]" or "[8, 2048, 768]" is:
+    images by pixel, sequences by token, vectors once."""
+    if not shape or not shape.startswith("["):
+        return None
+    try:
+        dims = [int(d) for d in shape.strip("[]").split(",")]
+    except ValueError:
+        return None
+    if len(dims) == 4:
+        return dims[0] * dims[2] * dims[3], dims[2] * dims[3], dims[1]
+    if len(dims) == 3:
+        return dims[0] * dims[1], dims[1], dims[2]
+    if len(dims) == 2:
+        return dims[0], 1, dims[1]
+    return None
+
+
+def add_flops(description: dict, *, experts_active: float = 1.0) -> dict:
+    """Each module's forward FLOPs and the order modules run in, estimated as PyTorch's counter
+    would count them: a layer, 2 per weight per position it's applied at (pixels, tokens);
+    attention, also its two matrix products; lookups and loose parameters, nothing. In a
+    mixture of experts, experts run on `experts_active` of the tokens."""
+    order = iter(range(1_000_000))
+
+    def visit(node: dict, context: tuple[int, int, int], scale: float) -> int:
+        node["order"] = next(order)
+        context = _positions(node.get("output")) or context
+        positions, sequence, _ = context
+        if node["name"] == "experts":
+            scale *= experts_active
+        children = node.get("children", [])
+        total = sum(visit(c, context, scale) * c.get("repeat", 1) for c in children)
+        own = node["params"] - sum(c["params"] * c.get("repeat", 1) for c in children)
+        if node["class"] not in ("Embedding", "Parameter") and own > 0:
+            total += int(2 * own * positions * scale)
+        elif node["class"] == "Linear" and not children:
+            # A head tied to the embedding: no weights of its own, all of the compute.
+            sizes = dict(
+                part.strip().split("=", 1)
+                for part in node.get("extra", "").split(",")
+                if "_features=" in part
+            )
+            if sizes:
+                total += int(
+                    2 * int(sizes["in_features"]) * int(sizes["out_features"]) * positions * scale
+                )
+        if "Attention" in node["class"] and sequence > 1:
+            # Scores and their weighted sum: 2 matmuls of tokens x tokens x width.
+            width = next(
+                (
+                    t["shape"][1]
+                    for c in children
+                    for t in c.get("tensors", [])
+                    if len(t["shape"]) == 2
+                ),
+                0,
+            ) or int(math.sqrt(max(1, own)))
+            total += int(2 * 2 * positions * sequence * width * scale)
+        node["flops"] = total
+        return total
+
+    given = description.get("input", "")
+    if given.count(",") == 1:
+        # Token ids, "[batch, sequence]": positions are its tokens.
+        batch, seq = (int(d) for d in given.strip("[]").split(","))
+        context = (batch * seq, seq, 0)
+    else:
+        context = _positions(given) or (1, 1, 1)
+    description["flops"] = visit(description["tree"], context, 1.0)
+    return description
+
+
+# ---- Real models (from make_models.py) -------------------------------------------------------
+
+MODELS = Path(__file__).parent / "models"
+#: The batch they were described with.
+MODELS_BATCH = 5
+
+
+def real_model(description: dict, key: str) -> dict:
+    """The description with what the SDK recorded of the real architecture `key` (its modules,
+    FLOPs and computation graph), for the description's own batch; as it was if there's none."""
+    path = MODELS / f"{key}.json.gz"
+    if not path.exists():
+        return description
+    real = json.loads(gzip.decompress(path.read_bytes()))
+    batch = int(description["input"].strip("[").split(",")[0])
+    scale = batch / MODELS_BATCH
+
+    def shape(text):
+        return re.sub(rf"\[{MODELS_BATCH}, ", f"[{batch}, ", text)
+
+    def visit(node):
+        for field in ("input", "output"):
+            if field in node:
+                node[field] = shape(node[field])
+        if "flops" in node:
+            node["flops"] = int(node["flops"] * scale)
+        for child in node.get("children", []):
+            visit(child)
+
+    visit(real["tree"])
+    out = dict(description)
+    for field in ("tree", "params", "trainable_params", "buffers", "framework"):
+        out[field] = real[field]
+    out["input"] = shape(real["input"])
+    out["output"] = shape(real.get("output", description["output"]))
+    if "flops" in real:
+        out["flops"] = int(real["flops"] * scale)
+    if "graph" in real:
+        graph = real["graph"]
+        for node in graph["nodes"]:
+            if "shape" in node:
+                node["shape"] = shape(node["shape"])
+        graph["modules"] = {
+            p: [cls, None if f is None else int(f * scale)]
+            for p, (cls, f) in graph["modules"].items()
+        }
+        out["graph"] = graph
+    return out
+
+
+def model_metrics(description: dict) -> dict:
+    """What the SDK logs of a described model, named as it does for one called `model`."""
+    keys = ["params", "trainable_params", "size_bytes", "flops"]
+    return {f"model/{k}": description[k] for k in keys if k in description}

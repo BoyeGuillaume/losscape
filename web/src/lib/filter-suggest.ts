@@ -1,8 +1,10 @@
 // Suggestions while typing a filter: fields (name, state:, config.<key>, ...) for the word
 // at the caret, and values when that word is a comparison (`config.lr = `, `tag:`).
 
-import type { Catalog, ValueCount } from '#lib/runs/catalog.js';
+import { isModelMetric } from '#lib/metrics/registry.js';
+import type { Catalog, SummaryStat, ValueCount } from '#lib/runs/catalog.js';
 import { valueLabel } from '#lib/runs/catalog.js';
+import { BYTES, COUNT, FLOPS, formatUnit } from '#lib/units.js';
 
 export type Suggestion = {
 	/** Text inserted in place of the word at the caret. */
@@ -71,7 +73,44 @@ function valuesOf(field: string, catalog: Catalog): ValueCount[] | null {
 	return catalog.config.find((s) => s.key === key)?.values ?? null;
 }
 
+/** What a model figure is, and how its values read. */
+function modelField(key: string): { what: string; format: (n: number) => string } {
+	const figure = key.slice(key.lastIndexOf('/') + 1);
+	if (figure === 'flops') return { what: 'model FLOPs', format: (n) => formatUnit(n, FLOPS) };
+	if (figure === 'size_bytes') return { what: 'model size', format: (n) => formatUnit(n, BYTES) };
+	return {
+		what: figure === 'params' ? 'model parameters' : 'trainable parameters',
+		format: (n) => formatUnit(n, COUNT)
+	};
+}
+
+/** Runs having it, and from what to what: `52 runs · 13.1M – 1.1B`. */
+function statDetail(stat: SummaryStat, format: (n: number) => string): string {
+	const runs = `${stat.runs} ${stat.runs === 1 ? 'run' : 'runs'}`;
+	if (stat.min === undefined || stat.max === undefined) return runs;
+	const range =
+		stat.min === stat.max ? format(stat.min) : `${format(stat.min)} – ${format(stat.max)}`;
+	return `${runs} · ${range}`;
+}
+
+const compact = (n: number) =>
+	Math.abs(n) >= 1e4 || (Math.abs(n) < 1e-3 && n !== 0)
+		? n.toPrecision(3)
+		: String(+n.toPrecision(4));
+
 function fieldSuggestions(typed: string, catalog: Catalog): Suggestion[] {
+	// A described model's figures, by the name they're logged as (`model/params`): looked up in
+	// the summary without saying so.
+	const models = catalog.summary
+		.filter((s) => isModelMetric(s.key))
+		.map((s) => {
+			const field = modelField(s.key);
+			return {
+				insert: s.key,
+				label: s.key,
+				detail: `${field.what} · ${statDetail(s, field.format)}`
+			};
+		});
 	const fields: Suggestion[] = [
 		{ insert: 'name', label: 'name', detail: 'run name' },
 		{ insert: 'state:', label: 'state:', detail: 'running, finished, crashed…' },
@@ -85,7 +124,14 @@ function fieldSuggestions(typed: string, catalog: Catalog): Suggestion[] {
 			label: `config.${s.key}`,
 			detail: `${s.runs} runs · ${s.distinct} ${s.distinct === 1 ? 'value' : 'values'}`
 		})),
-		...catalog.summaryKeys.map((k) => ({ insert: `summary.${k}`, label: `summary.${k}` }))
+		...models,
+		...catalog.summary
+			.filter((s) => !isModelMetric(s.key))
+			.map((s) => ({
+				insert: `summary.${s.key}`,
+				label: `summary.${s.key}`,
+				detail: statDetail(s, compact)
+			}))
 	];
 	return rank(fields, (f) => f.label, typed).filter((f) => f.insert !== typed);
 }

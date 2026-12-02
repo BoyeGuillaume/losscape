@@ -376,3 +376,16 @@ describe('families', () => {
 		expect(names(new Registry([own('none')]))).not.toContain('system/gpu{i}/util');
 	});
 });
+
+describe("a described model's figures", () => {
+	it('read as what they are, in their unit, unless the project says otherwise', () => {
+		const builtin = new Registry([]);
+		expect(builtin.describe('model/params').label).toBe('Parameters');
+		expect(formatUnit(1.1e9, builtin.describe('model/params').unit!)).toBe('1.1B');
+		expect(builtin.describe('model/flops').label).toBe('FLOPs (forward)');
+		// A named model's keep their names; a project's own label wins.
+		expect(builtin.describe('model/encoder/params').label).toBeNull();
+		const own = new Registry([{ name: 'model/params', kind: 'describe', spec: { label: 'Size' } }]);
+		expect(own.describe('model/params').label).toBe('Size');
+	});
+});

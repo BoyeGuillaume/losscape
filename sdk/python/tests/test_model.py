@@ -348,3 +348,58 @@ def test_module_called_twice(torch):
 
     d = _model.describe(Twice(), args=torch.zeros(1, 2))
     assert child(d["tree"], "fc")["calls"] == 2
+
+
+def test_flops_and_order_by_module(torch):
+    net = torch.nn.Sequential(
+        torch.nn.Embedding(100, 32),
+        torch.nn.TransformerEncoderLayer(32, 4, 64, batch_first=True),
+        torch.nn.Linear(32, 100),
+    )
+    d = _model.describe(net, args=torch.randint(0, 100, (2, 10)))
+    embed, layer, head = d["tree"]["children"]
+    assert d["framework"] == "torch"
+    # In execution order, and each module's FLOPs: the head's matmul, 2 x 20 x 32 x 100.
+    assert [embed["order"], layer["order"], head["order"]] == sorted(
+        [embed["order"], layer["order"], head["order"]]
+    )
+    assert head["flops"] == 2 * 20 * 32 * 100
+    # The encoder layer's fused fast path (eval mode) is counted too, attention included.
+    attention = child(layer, "self_attn")
+    assert attention["flops"] > 0 and layer["flops"] > attention["flops"]
+    assert d["tree"]["flops"] == d["flops"] == layer["flops"] + head["flops"]
+
+
+def test_the_graph_of_its_computation(torch):
+    class Gated(torch.nn.Module):
+        def __init__(self, d):
+            super().__init__()
+            self.fc, self.gate = torch.nn.Linear(d, d), torch.nn.Linear(d, d)
+
+        def forward(self, x):
+            return x + self.fc(x) * torch.sigmoid(self.gate(x))
+
+    class Net(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.block = Gated(8)
+            self.head = torch.nn.Linear(16, 2)
+
+        def forward(self, x):
+            x = self.block(x)
+            pooled = x.mean(0, keepdim=True).expand_as(x)  # a view: passed on, not a node
+            return self.head(torch.cat([x, pooled], -1))
+
+    graph = _model.describe(Net(), args=torch.zeros(3, 8))["graph"]
+    names = [n.get("op") or n.get("path") or n["kind"] for n in graph["nodes"]]
+    assert names == [
+        "input", "block.fc", "block.gate", "sigmoid", "mul", "add", "mean", "cat", "head", "output"
+    ]  # fmt: skip
+    edges = {(names[a], names[b]) for a, b in graph["edges"]}
+    # The residual: the input goes around the block's layers into its addition.
+    assert {("input", "add"), ("mul", "add"), ("mean", "cat"), ("add", "cat")} <= edges
+    add = graph["nodes"][names.index("add")]
+    assert (add["scope"], add["shape"]) == ("block", "[3, 8]")
+    assert graph["modules"]["block"][0] == "Gated" and graph["modules"]["head"][1] == 2 * 3 * 16 * 2
+    # Without an input, no graph.
+    assert "graph" not in _model.describe(Net())

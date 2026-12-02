@@ -105,7 +105,9 @@ run.finish()                           # waits for the upload; `with` does this 
   you don't want recorded: `lsc.init(git_diff=False, console=False)`. See
   [Secrets](sdk/python/README.md#secrets).
 - **Models:** `run.describe_model(model, args=(example_input,))` records the layers, shapes, parameters
-  and FLOPs of a `torch.nn.Module`, for the run's Model tab.
+  and FLOPs of a PyTorch, Flax (NNX or Linen) or Equinox model, or any JAX pytree, for the run's
+  Model tab: the graph of its computation, and where parameters and compute go, by module or
+  class.
 - **Resuming:** `lsc.init(id=run_id, resume=True)` continues a run where it stopped.
 - **Speed:** `log()` never touches the network, so it doesn't slow down training.
 - **Reading runs back:** `lsc.Api().runs("my-project")` lists runs with their config and
@@ -249,7 +251,9 @@ make demo-data    # two realistic demo projects, dated over past weeks (dev serv
 deletes it. `make demo-data` signs in (`LOSSCAPE_PASSWORD`, or asked) and makes
 `imagenet-long-run` and `llm-pretrain-study`: dozens of runs with long, noisy, diverging and
 crashed ones, models, consoles, system metrics and checkpoints. `ONLY=llm`, `PREFIX=demo-`
-and `REPLACE=1` change what and where.
+and `REPLACE=1` change what and where. Its models are what the SDK records of the real
+architectures, kept in `scripts/demo/models/`; `scripts/demo/make_models.py` makes them again
+(it needs PyTorch, transformers and torchvision).
 
 The code is laid out like this:
 

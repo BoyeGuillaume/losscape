@@ -16,12 +16,14 @@ from .common import (
     DAY,
     HOUR,
     Run,
+    add_flops,
     environment,
     folded,
     group,
     layer_norm,
     leaf,
     linear,
+    real_model,
     stamp,
     system,
     traceback,
@@ -251,23 +253,28 @@ def mamba(d, layers, vocab=50280, d_state=16, expand=2, d_conv=4):
     return tree, tree["params"]
 
 
-def description(tree, active, micro_batch, seq, vocab, wrapper):
+def description(tree, active, micro_batch, seq, vocab, wrapper, arch=None):
     params = tree["params"]
-    return {
-        "class": tree["class"],
-        "params": params,
-        "trainable_params": tree["trainable"],
-        "buffers": 0,
-        "size_bytes": params * 2,
-        "dtypes": ["bfloat16"],
-        "devices": ["cuda:0"],
-        "wrappers": [wrapper, "OptimizedModule"],
-        "input": f"[{micro_batch}, {seq}]",
-        "output": f"[{micro_batch}, {seq}, {vocab}]",
-        "flops": int(2 * active * micro_batch * seq),
-        "step": 0,
-        "tree": tree,
-    }
+    experts = tree["class"] == "MixtralForCausalLM"
+    estimated = add_flops(
+        {
+            "class": tree["class"],
+            "params": params,
+            "trainable_params": tree["trainable"],
+            "buffers": 0,
+            "size_bytes": params * 2,
+            "dtypes": ["bfloat16"],
+            "devices": ["cuda:0"],
+            "wrappers": [wrapper, "OptimizedModule"],
+            "input": f"[{micro_batch}, {seq}]",
+            "output": f"[{micro_batch}, {seq}, {vocab}]",
+            "flops": int(2 * active * micro_batch * seq),
+            "step": 0,
+            "tree": tree,
+        },
+        experts_active=2 / 8 if experts else 1.0,
+    )
+    return real_model(estimated, arch) if arch else estimated
 
 
 def archs():
@@ -582,7 +589,7 @@ def make(server, s):
         },
     }
     run.init(PROJECT, environment(s, gpu=s["gpu"], cpu=cpu, packages=PACKAGES, details=details))
-    run.flush(models={s["arch"]: s["model"]})
+    run.describe_model(s["model"], s["start_ms"])
     every = s["ckpt_every"]
     checkpoints = {k: None for k in range(every, s["steps"] + 1, every)}
     end, last, last_step = train(run, checkpoints)
@@ -640,6 +647,7 @@ def specs(now_ms: int) -> list[dict]:
             seq,
             vocab,
             "FullyShardedDataParallel" if big else "DistributedDataParallel",
+            arch,
         )
         eval_every = 500 if steps <= 30_000 else 1000 if steps <= 80_000 else 2500
         # About 3,500 points a metric, on steps evaluations fall on.

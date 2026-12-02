@@ -157,3 +157,20 @@ describe('the created field', () => {
 		expect(match('name > brave')).toBe(false);
 	});
 });
+
+describe('numbers written short', () => {
+	const big = run({ name: 'llama-7B', summary: { 'model/params': 6.7e9, 'model/flops': 2.1e13 } });
+	const small = run({ name: 'gpt2', summary: { 'model/params': 124e6 } });
+	const keep = (text: string) => [big, small].filter((r) => matches(parseFilter(text), r));
+
+	it('compare with numbers: a model by its size', () => {
+		expect(keep('model/params > 1.5B').map((r) => r.name)).toEqual(['llama-7B']);
+		expect(keep('model/params <= 300M').map((r) => r.name)).toEqual(['gpt2']);
+		expect(keep('model/flops >= 20T').map((r) => r.name)).toEqual(['llama-7B']);
+		expect(keep('model/params > 20k').length).toBe(2);
+	});
+
+	it('are text compared with text', () => {
+		expect(keep('name:7B').map((r) => r.name)).toEqual(['llama-7B']);
+	});
+});
