@@ -31,6 +31,13 @@ function scaledAggregate(stats: MetricStats, fn: Aggregate, scale: number): numb
 
 export type Extent = { min: number; max: number };
 
+/** Points read, kept (the least recently used dropped first) while their metrics don't change:
+ * the same object each time, so what's made of them can be cached by it too. */
+const MAX_POINTS = 4_000;
+const pointsCache = new Map<string, SeriesPoints>();
+const formulaIds = new WeakMap<object, number>();
+let nextFormula = 1;
+
 function scaledSeries(
 	run: string,
 	raw: string,
@@ -174,6 +181,43 @@ export class MetricSource {
 	): SeriesPoints | null {
 		const r = this.resolve(run, key);
 		if (!r) return null;
+		// What they're read from, and its version: the same means the same points.
+		const raws = r.kind === 'key' ? [r.raw] : [...r.refs.values()].map((ref) => ref.raw);
+		let what: string;
+		if (r.kind === 'key') what = `k${r.raw}*${r.scale}`;
+		else {
+			let id = formulaIds.get(r.formula);
+			if (id === undefined) formulaIds.set(r.formula, (id = nextFormula++));
+			what = `f${id}:${[...r.refs].map(([ref, { raw, scale }]) => `${ref}=${raw}*${scale}`).join(',')}`;
+		}
+		const versions = raws.map((raw) => {
+			const e = this.extent(run, raw);
+			return `${tileStore.version(run, raw)}@${e?.min}-${e?.max}`;
+		});
+		const cacheKey = [run, what, from, to, level ?? `w${width}`, ...versions].join('|');
+		const hit = pointsCache.get(cacheKey);
+		if (hit) {
+			pointsCache.delete(cacheKey);
+			pointsCache.set(cacheKey, hit);
+			return hit;
+		}
+		const made = this.read(r, run, from, to, width, level);
+		// Only what's all there: what's loading is read again until it is.
+		if (made.complete) {
+			pointsCache.set(cacheKey, made);
+			if (pointsCache.size > MAX_POINTS) pointsCache.delete(pointsCache.keys().next().value!);
+		}
+		return made;
+	}
+
+	private read(
+		r: Resolution,
+		run: string,
+		from: number,
+		to: number,
+		width: number,
+		level?: number
+	): SeriesPoints {
 		if (r.kind === 'key') {
 			const s = scaledSeries(run, r.raw, r.scale, from, to, width, level);
 			const extent = this.extent(run, r.raw);

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Area, Chart, Points, Rule, Spline } from 'layerchart/canvas';
+	import { Chart, Rule } from 'layerchart/canvas';
 	import { Tooltip, type BrushContext } from 'layerchart';
 	import { scaleLog } from 'd3-scale';
 	import { curveMonotoneX } from 'd3-shape';
@@ -11,12 +11,10 @@
 
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import {
-		aggregate,
 		durationTicks,
 		distinctTicks,
 		isFlat,
 		logTicks,
-		smooth,
 		SMOOTHING_PRESETS,
 		stepTicks,
 		withoutOutliers,
@@ -40,6 +38,9 @@
 	} from '#lib/charts/export.js';
 	import { fileName, save } from '#lib/download.js';
 	import { isolatedPoints } from '#lib/charts/isolated.js';
+	import { finish, type Collected, type Row, type RunInput } from '#lib/charts/lines.js';
+	import { collected, idOf } from '#lib/charts/lines-cache.svelte.js';
+	import { schedule, screenPriority, unschedule } from '#lib/charts/scheduler.js';
 	import { levelFor, type SeriesPoints } from '#lib/charts/tiles.svelte.js';
 	import { formatMetric, metricAxis, unitFor, unitTicks } from '#lib/metric-units.js';
 	import {
@@ -56,26 +57,12 @@
 	import { notifyError } from '#lib/notify.js';
 
 	import ChartToolbar from './ChartToolbar.svelte';
+	import LinesMark from './LinesMark.svelte';
 	import MetricChart from './MetricChart.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 
 	/** BrushContext's event payload (not exported by name). */
 	type BrushEvent = Parameters<NonNullable<ComponentProps<typeof BrushContext>['onBrushEnd']>>[0];
-	/**
-	 * One bucket of one series: `y` is smoothed (or the mean), `raw` the unsmoothed value;
-	 * `min`/`max` bound the band (the bucket's range for a run, the spread for a group).
-	 */
-	type Row = {
-		x: number;
-		y: number | null;
-		raw: number | null;
-		min: number | null;
-		max: number | null;
-		/** Runs behind the point (groups). */
-		n: number;
-		/** Best value up to here (metrics where higher or lower is better). */
-		best: number | null;
-	};
 	type Line = { series: ChartSeries; rows: Row[]; ascending: boolean };
 
 	const MAX_TOOLTIP_ROWS = 12;
@@ -247,63 +234,127 @@
 	});
 
 	let card: HTMLElement;
+	/** Near the screen: drawn. Far from it, its drawing isn't even there. */
 	let visible = $state(false);
 	/** The tooltip shows on the hovered chart only; the others just mark the synced x. */
 	let hovered = $state(false);
 	let width = $state(0);
 
-	// Only charts on (or near) the screen fetch tiles and draw.
+	// Drawn once within 300px of the screen, let go only beyond 1500px: scrolling back and forth
+	// near a chart doesn't make it again and again.
 	$effect(() => {
-		const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting), {
+		const near = new IntersectionObserver(([e]) => e.isIntersecting && (visible = true), {
 			rootMargin: '300px'
 		});
-		io.observe(card);
-		return () => io.disconnect();
+		const far = new IntersectionObserver(([e]) => !e.isIntersecting && (visible = false), {
+			rootMargin: '1500px'
+		});
+		near.observe(card);
+		far.observe(card);
+		return () => {
+			near.disconnect();
+			far.disconnect();
+		};
 	});
 
-	/** x of each bucket for the current x-axis; null where unknown. */
+	/**
+	 * What the lines are made from, applied on the chart's turn (lib/charts/scheduler.ts): when a
+	 * page's charts all change at once (runs picked, settings, a zoom), they draw a few at a time
+	 * instead of freezing it.
+	 */
+	type Inputs = {
+		series: ChartSeries[];
+		settings: ChartSettings;
+		view: [number, number] | null;
+		width: number;
+		log: boolean;
+		direction: 'min' | 'max' | null;
+	};
+	const wanted = $derived<Inputs>({
+		series: lineSeries,
+		settings,
+		view,
+		width,
+		log: wantLog,
+		direction: meta.direction ?? null
+	});
+	let applied = $state.raw<Inputs | null>(null);
+	$effect(() => {
+		const next = wanted;
+		if (!visible || next.width === 0) return;
+		schedule(
+			me,
+			() => (applied = next),
+			() => screenPriority(card, hovered)
+		);
+	});
+	$effect(() => () => unschedule(me));
+
+	/** x of each bucket for the x-axis, made once per points: the same array while they don't
+	 * change, so the lines made of them are cached too. */
+
+	const xCache = new WeakMap<SeriesPoints, Map<string, (number | null)[]>>();
 	function xValues(
+		a: Inputs,
 		run: ChartRun,
 		s: SeriesPoints,
 		from: number,
 		to: number,
 		level?: number
 	): (number | null)[] {
-		const key = xMetric(settings.x);
-		if (key) {
-			// Same steps and bucket size, so the same buckets: pair them by position.
-			const other = source.points(run.id, key, from, to, width, level);
-			if (!other) return s.x.map(() => null);
-			const byStep = new Map(other.x.map((x, i) => [x, other.mean[i]]));
-			return s.x.map((x) => byStep.get(x) ?? null);
+		const key = xMetric(a.settings.x);
+		if (!key) {
+			if (a.settings.x === 'time') return s.time;
+			if (a.settings.x !== 'relative') return s.x;
 		}
-		if (settings.x === 'time') return s.time;
-		if (settings.x === 'relative') return s.time.map((t) => (t - run.startMs) / 1000);
-		return s.x;
+		// Same steps and bucket size, so the same buckets: pair them by position.
+		const other = key ? source.points(run.id, key, from, to, a.width, level) : null;
+		if (key && !other) return s.x.map(() => null);
+		const id = other ? `m${idOf(other)}` : `r${run.startMs}`;
+		let byAxis = xCache.get(s);
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, not state
+		if (!byAxis) xCache.set(s, (byAxis = new Map()));
+		let xs = byAxis.get(id);
+		if (!xs) {
+			if (other) {
+				const byStep = new Map(other.x.map((x, i) => [x, other.mean[i]]));
+				xs = s.x.map((x) => byStep.get(x) ?? null);
+			} else xs = s.time.map((t) => (t - run.startMs) / 1000);
+			byAxis.set(id, xs);
+		}
+		return xs;
 	}
 
 	/** Steps to load: the zoomed range in steps, found from a run's coarse data. */
-	function stepWindow(run: ChartRun, full: [number, number]): [number, number] | null {
-		if (!view) return full;
-		const [lo, hi] = view;
-		if (settings.x === 'step') {
+	function stepWindow(a: Inputs, run: ChartRun, full: [number, number]): [number, number] | null {
+		if (!a.view) return full;
+		const [lo, hi] = a.view;
+		if (a.settings.x === 'step') {
 			const from = Math.max(full[0], Math.floor(lo));
 			const to = Math.min(full[1], Math.ceil(hi));
 			return to >= from ? [from, to] : null;
 		}
-		const base = source.points(run.id, keyOf(run), full[0], full[1], width);
+		const base = source.points(run.id, keyOf(run), full[0], full[1], a.width);
 		if (!base) return null;
-		const xs = xValues(run, base, full[0], full[1]);
+		const xs = xValues(a, run, base, full[0], full[1]);
 		let first = Infinity;
 		let last = -Infinity;
+		// The nearest points on each side of the view: zoomed in between two of them, the line
+		// between them is all there is to see.
+		let [beforeX, beforeStep] = [-Infinity, -Infinity];
+		let [afterX, afterStep] = [Infinity, Infinity];
 		xs.forEach((x, i) => {
-			if (x !== null && x >= lo && x <= hi) {
+			if (x === null) return;
+			if (x >= lo && x <= hi) {
 				first = Math.min(first, base.x[i]);
 				last = Math.max(last, base.x[i]);
-			}
+			} else if (x < lo && x > beforeX) [beforeX, beforeStep] = [x, base.x[i]];
+			else if (x > hi && x < afterX) [afterX, afterStep] = [x, base.x[i]];
 		});
+		first = Math.min(first, Number.isFinite(beforeStep) ? beforeStep : first);
+		last = Math.max(last, Number.isFinite(afterStep) ? afterStep : last);
 		if (first > last) return null;
-		const pad = 2 ** levelFor(full[1] - full[0] + 1, width);
+		const pad = 2 ** levelFor(full[1] - full[0] + 1, a.width);
 		return [
 			Math.max(full[0], Math.floor(first - pad)),
 			Math.min(full[1], Math.ceil(last + pad))
@@ -312,15 +363,16 @@
 
 	/** Each line's bucket size, the same averaging for all (lib/charts/levels.ts). */
 	function bucketLevels(
+		a: Inputs,
 		windows: { series: ChartSeries; runs: ChartRun[]; window: [number, number] }[]
 	): Map<string, number> {
-		const alongTime = settings.x === 'time' || settings.x === 'relative';
+		const alongTime = a.settings.x === 'time' || a.settings.x === 'relative';
 		const spans = windows.map(({ series: s, runs, window }): LineSpan => {
 			if (!alongTime) return { id: s.id, window };
 			// Where it is on the time axis, from its coarse points (loaded anyway).
-			const base = source.points(runs[0].id, keyOf(runs[0]), window[0], window[1], width);
+			const base = source.points(runs[0].id, keyOf(runs[0]), window[0], window[1], a.width);
 			const xs = base
-				? xValues(runs[0], base, window[0], window[1]).filter(
+				? xValues(a, runs[0], base, window[0], window[1]).filter(
 						(v): v is number => v !== null && Number.isFinite(v)
 					)
 				: [];
@@ -328,29 +380,27 @@
 		});
 		return sharedLevels(
 			spans,
-			width,
+			a.width,
 			alongTime,
-			settings.x === 'step' || alongTime ? view : null
+			a.settings.x === 'step' || alongTime ? a.view : null
 		);
 	}
 
+	/** Each series' rows as last made: shown while the worker makes new ones. */
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, not state
+	const lastCollected = new Map<string, Collected>();
+	/** Rows to draw, per collected series and log scale. */
+
+	const finished = new WeakMap<Collected, Map<string, ReturnType<typeof finish>>>();
+
 	const drawn = $derived.by(() => {
-		if (!visible || width === 0) return null;
-		const collected: {
-			series: ChartSeries;
-			runs: ChartRun[];
-			buckets: Map<
-				number,
-				{ x: number[]; y: number[]; raw: number[]; lo: number; hi: number; n: number }
-			>;
-		}[] = [];
+		const a = applied;
+		if (!visible || !a || a.width === 0) return null;
 		let complete = true;
-		// Looked at before anything is left out: a log scale depends on it.
-		let negative = false;
 		// Each series' steps to load (one range for all runs of a group: same buckets, so
 		// they line up).
 		const windows: { series: ChartSeries; runs: ChartRun[]; window: [number, number] }[] = [];
-		for (const s of lineSeries) {
+		for (const s of a.series) {
 			const runs = s.runs.filter((r) => source.extentOf(r.id, keyOf(r)));
 			if (!runs.length) continue;
 			let [lo, hi] = [Infinity, -Infinity];
@@ -358,100 +408,51 @@
 				const e = source.extentOf(r.id, keyOf(r))!;
 				[lo, hi] = [Math.min(lo, e.min), Math.max(hi, e.max)];
 			}
-			const window = stepWindow(runs[0], [lo, Math.max(hi, lo + 1)]);
+			const window = stepWindow(a, runs[0], [lo, Math.max(hi, lo + 1)]);
 			if (window) windows.push({ series: s, runs, window });
 		}
-		const levels = bucketLevels(windows);
+		const levels = bucketLevels(a, windows);
 
+		// Each series' rows, made again only when its runs' points or the settings change.
+		const options = { smoothing: a.settings.smoothing, spread: a.settings.spread };
+		const made: { series: ChartSeries; collected: Collected }[] = [];
 		for (const { series: s, runs, window } of windows) {
 			const level = levels.get(s.id);
-			// Per step bucket: each run's x, smoothed and raw value, and bucket range.
-			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this computation
-			const buckets = new Map<
-				number,
-				{ x: number[]; y: number[]; raw: number[]; lo: number; hi: number; n: number }
-			>();
+			const inputs: RunInput[] = [];
+			const ids: string[] = [];
 			for (const r of runs) {
-				const p = source.points(r.id, keyOf(r), window[0], window[1], width, level);
+				const p = source.points(r.id, keyOf(r), window[0], window[1], a.width, level);
 				if (!p) continue;
 				complete &&= p.complete;
-				const xs = xValues(r, p, window[0], window[1], level);
-				const ys = smooth(p.mean, p.n, settings.smoothing);
-				for (let i = 0; i < xs.length; i++) {
-					const x = xs[i];
-					const y = ys[i];
-					if (x === null || !Number.isFinite(x) || y === null || p.mean[i] === null)
-						continue;
-					let b = buckets.get(p.x[i]);
-					if (!b)
-						buckets.set(
-							p.x[i],
-							(b = { x: [], y: [], raw: [], lo: Infinity, hi: -Infinity, n: 0 })
-						);
-					b.x.push(x);
-					b.y.push(y);
-					b.raw.push(p.mean[i]!);
-					b.lo = Math.min(b.lo, p.min[i] ?? Infinity);
-					b.hi = Math.max(b.hi, p.max[i] ?? -Infinity);
-					b.n += p.n[i];
-					negative ||= p.mean[i]! < 0 || (p.min[i] ?? 0) < 0;
-				}
+				const x = xValues(a, r, p, window[0], window[1], level);
+				inputs.push({ step: p.x, n: p.n, mean: p.mean, min: p.min, max: p.max, x });
+				ids.push(`${idOf(p)}:${idOf(x)}`);
 			}
-			collected.push({ series: s, runs, buckets });
+			if (!inputs.length) continue;
+			const key = `${ids.join(',')}|${options.smoothing}|${options.spread}`;
+			let c = collected(key, inputs, options);
+			if (c) lastCollected.set(s.id, c);
+			else {
+				complete = false;
+				c = lastCollected.get(s.id);
+			}
+			if (c) made.push({ series: s, collected: c });
 		}
 
-		const log = wantLog && !negative;
-		const positive = (v: number | null) => (log && v !== null && v <= 0 ? null : v);
+		// Looked at before anything is left out: a log scale depends on it.
+		const negative = made.some((m) => m.collected.negative);
+		const log = a.log && !negative;
 		let hiddenAtZero = 0;
 		const lines: Line[] = [];
-		for (const { series: s, runs, buckets } of collected) {
-			const rows: Row[] = [];
-			let ascending = true;
-			for (const step of [...buckets.keys()].sort((a, b) => a - b)) {
-				const b = buckets.get(step)!;
-				const x = b.x.reduce((a, v) => a + v, 0) / b.x.length;
-				if (rows.length && x < rows[rows.length - 1].x) ascending = false;
-				if (log && b.raw.every((v) => v === 0)) hiddenAtZero += b.n;
-				if (runs.length === 1) {
-					rows.push({
-						x,
-						y: positive(b.y[0]),
-						raw: positive(b.raw[0]),
-						min: positive(b.lo),
-						max: positive(b.hi),
-						n: 1,
-						best: null
-					});
-				} else {
-					const { mean, lo: low, hi: high } = aggregate(b.y, settings.spread);
-					const raw = b.raw.reduce((a, v) => a + v, 0) / b.raw.length;
-					rows.push({
-						x,
-						y: positive(mean),
-						raw: positive(raw),
-						min: positive(low),
-						max: positive(high),
-						n: b.y.length,
-						best: null
-					});
-				}
-			}
-			// Best so far, from the unsmoothed values, in step order.
-			if (meta.direction) {
-				let best: number | null = null;
-				for (const r of rows) {
-					if (r.raw !== null) {
-						best =
-							best === null
-								? r.raw
-								: meta.direction === 'max'
-									? Math.max(best, r.raw)
-									: Math.min(best, r.raw);
-					}
-					r.best = best;
-				}
-			}
-			if (rows.length) lines.push({ series: s, rows, ascending });
+		for (const { series: s, collected: c } of made) {
+			const how = `${log}|${a.direction}`;
+			let byHow = finished.get(c);
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache, not state
+			if (!byHow) finished.set(c, (byHow = new Map()));
+			let f = byHow.get(how);
+			if (!f) byHow.set(how, (f = finish(c, log, a.direction)));
+			hiddenAtZero += f.hiddenAtZero;
+			if (f.rows.length) lines.push({ series: s, rows: f.rows, ascending: c.ascending });
 		}
 		return { lines, complete, log, negative, hiddenAtZero };
 	});
@@ -462,12 +463,15 @@
 		drawn?.negative ? "Log scale isn't possible: this metric has negative values" : null
 	);
 
+	/** What's drawn: the inputs last applied (lines, their x range and colours change together,
+	 * on the chart's turn), or before any, what's asked. */
+	const shown = $derived(applied ?? wanted);
 	const xDomain = $derived.by((): [number, number] => {
-		if (view) return view;
+		if (shown.view) return shown.view;
 		let lo = Infinity;
 		let hi = -Infinity;
-		if (settings.x === 'step') {
-			for (const s of lineSeries) {
+		if (shown.settings.x === 'step') {
+			for (const s of shown.series) {
 				for (const r of s.runs) {
 					const e = source.extentOf(r.id, keyOf(r));
 					if (e) [lo, hi] = [Math.min(lo, e.min), Math.max(hi, e.max)];
@@ -539,11 +543,14 @@
 			// Where lines cross the edges of the view: zoomed in between two points, that's
 			// all there is of them to see.
 			if (!line.ascending) continue;
+			// Along the line as drawn: a curve, flatter than a straight line near a peak.
+			const curved = !!curveOf(line);
 			for (const edge of xDomain) {
-				const at = crossing(line.rows, edge, (r) => r.y, useLog);
+				const at = crossing(line.rows, edge, (r) => r.y, useLog, curved);
 				take(at);
 				if (at !== null) values.push(at);
-				if (settings.smoothing > 0) take(crossing(line.rows, edge, (r) => r.raw, useLog));
+				if (settings.smoothing > 0)
+					take(crossing(line.rows, edge, (r) => r.raw, useLog, curved));
 			}
 		}
 		if (!Number.isFinite(lo)) return undefined;
@@ -595,7 +602,7 @@
 	}
 
 	const single = $derived(
-		lineSeries.length === 1 && lineSeries[0].runs.length === 1 ? lines[0] : undefined
+		shown.series.length === 1 && shown.series[0].runs.length === 1 ? lines[0] : undefined
 	);
 	/** The last value up to the right of the view (rows can go past it, to draw the line). */
 	const latest = $derived.by(() => {
@@ -607,8 +614,6 @@
 	});
 
 	const definedY = (d: Row) => d.y !== null;
-	const definedRaw = (d: Row) => d.raw !== null;
-	const definedBand = (d: Row) => d.min !== null && d.max !== null;
 
 	/**
 	 * Theme colors as literal values. LayerChart memoizes the colors it resolves from CSS
@@ -677,7 +682,7 @@
 			: null
 	);
 	const label = $derived(resolve('var(--muted-foreground)'));
-	const colors = $derived(Object.fromEntries(lineSeries.map((s) => [s.id, resolve(s.color)])));
+	const colors = $derived(Object.fromEntries(shown.series.map((s) => [s.id, resolve(s.color)])));
 
 	const formatX = $derived(xFormatter(settings.x, xDomain[0], xDomain[1]));
 	const xTicks = $derived(
@@ -1131,83 +1136,18 @@
 							class={lit ? undefined : '[stroke-dasharray:3_3]'}
 						/>
 					{/each}
-					{#if settings.band}
-						{#each lines as line (line.series.id)}
-							<Area
-								data={line.rows}
-								curve={curveOf(line)}
-								x="x"
-								y0="min"
-								y1="max"
-								defined={definedBand}
-								fill={colors[line.series.id]}
-								opacity={line.series.runs.length > 1
-									? 0.2
-									: lines.length > 1
-										? 0.1
-										: 0.16}
-								line={false}
-							/>
-						{/each}
-					{/if}
-					{#if settings.smoothing > 0}
-						{#each lines as line (line.series.id)}
-							<Spline
-								data={line.rows}
-								curve={curveOf(line)}
-								x="x"
-								y="raw"
-								defined={definedRaw}
-								stroke={colors[line.series.id]}
-								strokeWidth={1}
-								opacity={0.25}
-								fill="none"
-							/>
-						{/each}
-					{/if}
 				{/snippet}
 				{#snippet marks()}
-					{#if settings.best && meta.direction}
-						{#each lines as line (line.series.id)}
-							<Spline
-								data={line.rows}
-								curve={curveOf(line)}
-								x="x"
-								y="best"
-								defined={(d: Row) => d.best !== null}
-								stroke={colors[line.series.id]}
-								strokeWidth={1.25}
-								class="[stroke-dasharray:4_3]"
-								opacity={0.8}
-								fill="none"
-							/>
-						{/each}
-					{/if}
-					{#each lines as line (line.series.id)}
-						<Spline
-							data={line.rows}
-							curve={curveOf(line)}
-							x="x"
-							y="y"
-							defined={definedY}
-							stroke={colors[line.series.id]}
-							strokeWidth={shownHighlight === line.series.id
-								? 2.5
-								: line.series.runs.length > 1
-									? 2
-									: 1.5}
-							opacity={shownHighlight && shownHighlight !== line.series.id ? 0.15 : 1}
-							fill="none"
-						/>
-						<Points
-							data={dots[line.series.id].rows}
-							x="x"
-							y="y"
-							r={dots[line.series.id].all ? 2.5 : 3}
-							fill={colors[line.series.id]}
-							opacity={shownHighlight && shownHighlight !== line.series.id ? 0.15 : 1}
-						/>
-					{/each}
+					<LinesMark
+						{lines}
+						{colors}
+						highlight={shownHighlight}
+						band={settings.band}
+						raw={settings.smoothing > 0}
+						best={settings.best && !!meta.direction}
+						{curveOf}
+						{dots}
+					/>
 				{/snippet}
 				{#snippet tooltip()}
 					{#if hovered}

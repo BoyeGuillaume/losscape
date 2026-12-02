@@ -2,6 +2,9 @@
 
 import { preciseAxis } from '#lib/format.js';
 import { formatMetric, formatSteps, metricAxis } from '#lib/metric-units.js';
+import { aggregate, smooth } from './math.js';
+
+export { aggregate, smooth };
 
 /** `metric:<key>` plots against another metric logged at the same steps. */
 export type XAxis = 'step' | 'time' | 'relative' | `metric:${string}`;
@@ -77,24 +80,6 @@ export function xTitle(x: XAxis, value: number): string {
 	if (x === 'relative') return shortDuration(value);
 	const key = xMetric(x)!;
 	return `${key} ${formatMetric(key, value)}`;
-}
-
-/**
- * Debiased exponential moving average over downsampled buckets: a bucket of `n` points
- * decays the average as much as `n` single points would, so smoothing looks the same at
- * every zoom level. Empty buckets stay gaps.
- */
-export function smooth(mean: (number | null)[], n: number[], weight: number): (number | null)[] {
-	if (weight <= 0) return mean;
-	let average = 0;
-	let norm = 0;
-	return mean.map((value, i) => {
-		if (value === null || n[i] === 0) return null;
-		const decay = weight ** n[i];
-		average = average * decay + (1 - decay) * value;
-		norm = norm * decay + (1 - decay);
-		return average / norm;
-	});
 }
 
 /**
@@ -179,12 +164,3 @@ export function durationTicks(lo: number, hi: number, unit = 1, count = 5): numb
 
 /** Smoothing weights offered per chart. */
 export const SMOOTHING_PRESETS = [0, 0.6, 0.8, 0.9, 0.95, 0.99];
-
-/** Mean, and the band for `spread`, of the values of a group at one step. */
-export function aggregate(values: number[], spread: ChartSettings['spread']) {
-	const n = values.length;
-	const mean = values.reduce((a, b) => a + b, 0) / n;
-	if (spread === 'range') return { mean, lo: Math.min(...values), hi: Math.max(...values) };
-	const std = n > 1 ? Math.sqrt(values.reduce((a, v) => a + (v - mean) ** 2, 0) / (n - 1)) : 0;
-	return { mean, lo: mean - std, hi: mean + std };
-}

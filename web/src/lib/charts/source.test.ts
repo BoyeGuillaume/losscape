@@ -27,7 +27,8 @@ let loading = false;
 
 vi.mock('./tiles.svelte.js', () => ({
 	tileStore: {
-		stats: (_run: string, key: string) => (loading ? undefined : (totals[key] ?? null))
+		stats: (_run: string, key: string) => (loading ? undefined : (totals[key] ?? null)),
+		version: () => '0'
 	},
 	seriesInRange: (_run: string, key: string, from: number, to: number): SeriesPoints => {
 		const points = logged[key].filter(([step]) => step >= from && step <= to);
@@ -117,5 +118,15 @@ describe('formulas over a whole run', () => {
 		} finally {
 			loading = false;
 		}
+	});
+});
+
+describe('points read again', () => {
+	it('are the same object while their metric does not change', () => {
+		const source = sourceFor('[train/flops]');
+		const first = source.points('r', 'x', 0, 2, 100);
+		expect(source.points('r', 'x', 0, 2, 100)).toBe(first);
+		// Another range is other points.
+		expect(source.points('r', 'x', 0, 1, 100)).not.toBe(first);
 	});
 });

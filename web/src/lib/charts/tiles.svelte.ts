@@ -179,6 +179,14 @@ class TileStore {
 		});
 	}
 
+	/** Changes whenever a metric's tiles, statistics or neighbouring points do (and is a
+	 * dependency of what reads it): for caching what's made of them. */
+	version(run: string, key: string): string {
+		const series = seriesId(run, key);
+		this.track(series);
+		return `${this.versions[series] ?? 0}.${this.epoch}`;
+	}
+
 	tile(run: string, key: string, level: number, index: number): Tile | undefined {
 		const series = seriesId(run, key);
 		this.track(series);
