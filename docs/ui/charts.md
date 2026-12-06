@@ -61,8 +61,9 @@ Hover a chart for its tools, at its top right:
   only. A dot on the button means this chart has its own. **Use the page's settings** drops
   them. On a run's page, editors also find **Rename in this run…** here.
 
-The log scale, outliers and box zoom last while the chart is on screen. A chart's own settings
-are kept in the address, on the Runs tab and a run's page.
+The log scale, outliers and box zoom last while the chart is on screen. The page's settings, its
+zoom and each chart's own are kept in the address, wherever there are charts (`sys.` for the
+System charts'): a link opens them the same.
 
 ### Zooming
 
@@ -106,6 +107,10 @@ where it's set up:
 - **Settings**, as for any metric: display name, description, which way is better, summary,
   unit, range. Its metrics take them, unless they set their own. The ★ marks it important:
   its charts come first, and it's a default column. **Hidden** leaves its metrics out of charts.
+
+The bin next to a family in the list (or **Delete the family** on its page) deletes it, with an
+undo: its metrics stay, each with its own chart. A built-in one can't be: changed, it can go
+back to the built-in definition.
 
 Under the list, **Found in the metric names** offers the families the names suggest: metrics
 differing only by a number, wherever it is (at least three); **Create** makes one. A metric can

@@ -1,16 +1,14 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
+	import BackLink from '#lib/components/app/BackLink.svelte';
 	import { page } from '$app/state';
-
-	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
 	import { ApiError, apiJson } from '#lib/api/client.js';
 	import type { ProjectInfo } from '#lib/api/types.js';
 	import ErrorCard from '#lib/components/app/ErrorCard.svelte';
 	import { buttonVariants } from '#lib/components/ui/button/index.js';
 	import { poll } from '#lib/poll.svelte.js';
-	import { nav } from '#lib/nav.svelte.js';
 	import { useProjectMetrics } from '#lib/metrics/store.svelte.js';
 	import { useProjectTags } from '#lib/tags/store.svelte.js';
 
@@ -55,39 +53,18 @@
 	const section = $derived(tabs.find((t) => current === t.route));
 	/** A metric's page links back to where it was opened from (a chart), or to the list. */
 	const onMetricPage = $derived(current === '/metrics/[...name]');
-	// A run opened from the overview goes back there, also after a look at one of its metrics.
-	$effect(() => {
-		if (onMetricPage) return;
-		nav.runBack =
-			current === '/overview'
-				? {
-						project,
-						href: resolve('/p/[project]/(tabs)/overview', { project }),
-						label: `Overview of ${project}`
-					}
-				: null;
+	/** Where a metric's page goes back to without a page before it: the Metrics tab. */
+	const back = $derived({
+		href: resolve('/p/[project]/(tabs)/metrics', { project }),
+		label: 'Metrics'
 	});
-	const back = $derived(
-		nav.back ?? {
-			href: resolve('/p/[project]/(tabs)/metrics', { project }),
-			label: 'Metrics'
-		}
-	);
 </script>
 
 {#snippet content()}
 	<!-- The Overview has a header of its own: the project at a glance. -->
 	<header class={section?.route === '/overview' ? 'contents' : 'mb-6'}>
 		{#if onMetricPage}
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved where it was set -->
-			<a
-				href={back.href}
-				class="mb-2 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-			>
-				<ArrowLeft class="size-4" />
-				{back.label}
-			</a>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			<BackLink fallback={back} />
 		{/if}
 		{#if section && section.route !== '/overview'}
 			<a

@@ -17,11 +17,7 @@
 	import { appearance, CHART_COLUMNS } from '#lib/appearance.svelte.js';
 	import { ApiError, apiJson, apiSend } from '#lib/api/client.js';
 	import type { ProjectInfo, RunSummary } from '#lib/api/types.js';
-	import {
-		DEFAULT_SETTINGS,
-		type ChartSeries,
-		type ChartSettings
-	} from '#lib/charts/settings.js';
+	import { type ChartSeries, type ChartSettings } from '#lib/charts/settings.js';
 	import ChartsPanel from '#lib/components/app/ChartsPanel.svelte';
 	import ColumnsMenu from '#lib/components/app/ColumnsMenu.svelte';
 	import DotChart from '#lib/components/app/DotChart.svelte';
@@ -29,7 +25,7 @@
 	import ErrorCard from '#lib/components/app/ErrorCard.svelte';
 	import ProjectHero from '#lib/components/app/ProjectHero.svelte';
 	import SavedViews from '#lib/components/app/SavedViews.svelte';
-	import { syncUrl } from '#lib/url-state.svelte.js';
+	import { chartsParams, param, readCharts, syncUrl } from '#lib/url-state.svelte.js';
 	import FilterHelp from '#lib/components/app/FilterHelp.svelte';
 	import FilterInput from '#lib/components/app/FilterInput.svelte';
 	import RunsTable from '#lib/components/app/RunsTable.svelte';
@@ -307,9 +303,15 @@
 	});
 	const BOARD_PARAMS = ['q', 'sort', 'desc', 'limit', 'base', 'explore', 'cols'];
 	syncUrl(() => {
-		if (!local) return {};
+		const looks = {
+			...chartsParams({ settings, filter: metricFilter, view, overrides }),
+			progress: progressMode === 'default' ? null : progressMode,
+			values: exploreMode === 'default' ? null : exploreMode,
+			phase: phaseKey
+		};
+		if (!local) return looks;
 		const params = new URLSearchParams(boardQuery(currentBoard()));
-		return Object.fromEntries(BOARD_PARAMS.map((k) => [k, params.get(k)]));
+		return { ...looks, ...Object.fromEntries(BOARD_PARAMS.map((k) => [k, params.get(k)])) };
 	});
 	/** What changes the board here: editors, and anyone on a board of their own. */
 	const canChange = $derived(canEdit || local);
@@ -483,10 +485,11 @@
 			runs: [{ id: r.id, startMs: r.start_ms }]
 		}))
 	);
-	let settings = $state<ChartSettings>({ ...DEFAULT_SETTINGS });
-	let metricFilter = $state('');
-	let view = $state<[number, number] | null>(null);
-	let overrides = $state({});
+	const chartsStart = readCharts();
+	let settings = $state<ChartSettings>(chartsStart.settings);
+	let metricFilter = $state(chartsStart.filter);
+	let view = $state<[number, number] | null>(chartsStart.view);
+	let overrides = $state(chartsStart.overrides);
 
 	// ---- Progress and Explore: every matching run, not only the first ones ----
 	const rawById = $derived(new Map((list?.runs ?? []).map((r) => [r.id, r])));
@@ -503,9 +506,13 @@
 		{ id: 'best', label: 'Best' }
 	];
 
-	// How these two are looked at isn't part of the board: it goes back to the default.
-	let progressMode = $state<ValueMode>('default');
-	let exploreMode = $state<ValueMode | 'trajectory'>('default');
+	// How these two are looked at isn't part of the board: in the address only.
+	const modeOf = <T extends string>(name: string, modes: readonly T[]) =>
+		modes.find((m) => m === param(name)) ?? modes[0];
+	let progressMode = $state<ValueMode>(modeOf('progress', ['default', 'last', 'best'] as const));
+	let exploreMode = $state<ValueMode | 'trajectory'>(
+		modeOf('values', ['default', 'last', 'best', 'trajectory'] as const)
+	);
 
 	const keepDots = $derived(new Set(colors.keys()));
 	const progress = $derived.by(() => {
@@ -552,7 +559,7 @@
 
 	// Trajectories: a metric on x too, since a run's config doesn't move as it trains. By
 	// default the most common metric that isn't charted on y, so there's a chart for each.
-	let phaseKey = $state<string | null>(null);
+	let phaseKey = $state<string | null>(param('phase'));
 	const phaseX = $derived(
 		phaseKey && metricKeys.includes(phaseKey)
 			? phaseKey

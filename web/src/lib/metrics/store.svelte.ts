@@ -171,7 +171,9 @@ class ProjectMetrics {
 			description:
 				def.kind === 'formula'
 					? 'The computed metric is gone from charts and tables; logged data is unchanged.'
-					: 'Its settings are gone; logged data is unchanged.',
+					: def.kind === 'family'
+						? 'Its metrics stay, each with its own chart; logged data is unchanged.'
+						: 'Its settings are gone; logged data is unchanged.',
 			action: {
 				label: 'Undo',
 				onClick: () => {

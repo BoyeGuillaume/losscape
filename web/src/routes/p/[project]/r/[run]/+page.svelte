@@ -1,7 +1,6 @@
 <script lang="ts">
 	import MuteRun from '#lib/components/app/MuteRun.svelte';
 	import Archive from '@lucide/svelte/icons/archive';
-	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArchiveRestore from '@lucide/svelte/icons/archive-arrow-up';
 	import AtSign from '@lucide/svelte/icons/at-sign';
 	import Tag from '@lucide/svelte/icons/tag';
@@ -52,6 +51,7 @@
 	import { changeTags } from '#lib/tags/actions.js';
 	import { useProjectTags } from '#lib/tags/store.svelte.js';
 	import { nav } from '#lib/nav.svelte.js';
+	import BackLink from '#lib/components/app/BackLink.svelte';
 	import { selectionOf } from '#lib/runs/selection.svelte.js';
 	import { notifyError, withToast } from '#lib/notify.js';
 	import { projectsChanged } from '#lib/projects.svelte.js';
@@ -64,6 +64,9 @@
 		chartSettingsParams,
 		param,
 		readChartSettings,
+		readCharts,
+		chartsParams,
+		followUrl,
 		readZoom,
 		overridesParam,
 		readOverrides,
@@ -130,15 +133,12 @@
 	const summary = $derived(run.data ? effectiveSummary(run.data, currentRegistry()) : {});
 	const renames = (): Record<string, string> => run.data?.renames ?? {};
 	const renameScale = (from: string) => run.data?.rename_scales[from] ?? 1;
-	/** Where the back link goes: the overview if opened from there, or the run list. */
-	const backTo = $derived(
-		nav.runBack?.project === project
-			? nav.runBack
-			: {
-					href: `${resolve('/p/[project]/(tabs)/runs', { project })}${nav.runsQuery[project] ?? ''}`,
-					label: `Runs of ${project}`
-				}
-	);
+	/** Where the back link goes without a page before it (a link opened, a reload): the run
+	 * list, as it was last left in this tab. */
+	const backFallback = $derived({
+		href: `${resolve('/p/[project]/(tabs)/runs', { project })}${nav.runsQuery[project] ?? ''}`,
+		label: `Runs of ${project}`
+	});
 
 	const isHeadline = ([key, value]: readonly [unknown, unknown]) => {
 		const meta = currentRegistry().describe(String(key));
@@ -224,10 +224,6 @@
 	let checkpointSettings = $state<ChartSettings>({ ...DEFAULT_SETTINGS });
 	let checkpointView = $state<[number, number] | null>(null);
 
-	function rememberRun() {
-		nav.back = { href: page.url.pathname + page.url.search, label: nav.runName ?? 'Run' };
-	}
-
 	const projectInfo = poll(() =>
 		apiJson<ProjectInfo>(`/projects/${encodeURIComponent(project)}`)
 	);
@@ -288,7 +284,9 @@
 	let metricFilter = $state(param('metrics') ?? '');
 	let view = $state(readZoom());
 	let overrides = $state(readOverrides());
-	let systemOverrides = $state({});
+	const SYSTEM_DEFAULTS: ChartSettings = { ...DEFAULT_SETTINGS, x: 'relative' };
+	const systemStart = readCharts('sys.', SYSTEM_DEFAULTS);
+	let systemOverrides = $state(systemStart.overrides);
 	const TAB_ITEMS = [
 		{ id: 'charts', label: 'Charts' },
 		{ id: 'system', label: 'System' },
@@ -305,23 +303,48 @@
 	);
 	const TABS = TAB_ITEMS.map((t) => t.id);
 	// `overview`: the Environment tab's name before.
-	const askedTab = param('tab') === 'overview' ? 'environment' : param('tab');
-	let tab = $state(TABS.includes(askedTab ?? '') ? askedTab! : 'charts');
-	// System metrics: against time by default, settings of their own.
-	let systemSettings = $state<ChartSettings>({ ...DEFAULT_SETTINGS, x: 'relative' });
-	let systemFilter = $state('');
-	let systemView = $state<[number, number] | null>(null);
+	const tabOf = (params: Pick<URLSearchParams, 'get'>) => {
+		const asked = params.get('tab');
+		const t = asked === 'overview' ? 'environment' : asked;
+		return TABS.includes(t ?? '') ? t! : 'charts';
+	};
+	let tab = $state(tabOf(page.url.searchParams));
+	// Back and forward between tabs: each is a history entry.
+	followUrl(
+		tabOf,
+		() => tab,
+		(t) => (tab = t)
+	);
+	// System metrics: against time by default, settings of their own (`sys.` in the URL).
+	let systemSettings = $state<ChartSettings>(systemStart.settings);
+	let systemFilter = $state(systemStart.filter);
+	let systemView = $state<[number, number] | null>(systemStart.view);
 	let configView = $state<'tree' | 'yaml'>(param('cfg') === 'yaml' ? 'yaml' : 'tree');
-	syncUrl(() => ({
-		...chartSettingsParams(settings),
-		metrics: metricFilter.trim() || null,
-		zoom: zoomParam(view),
-		charts: overridesParam(overrides),
-		tab: tab === 'charts' ? null : tab,
-		cfg: configView === 'yaml' ? 'yaml' : null,
-		ckpt:
-			tab === 'checkpoints' && selectedCheckpoint !== null ? String(selectedCheckpoint) : null
-	}));
+	syncUrl(
+		() => ({
+			...chartSettingsParams(settings),
+			metrics: metricFilter.trim() || null,
+			zoom: zoomParam(view),
+			charts: overridesParam(overrides),
+			tab: tab === 'charts' ? null : tab,
+			cfg: configView === 'yaml' ? 'yaml' : null,
+			ckpt:
+				tab === 'checkpoints' && selectedCheckpoint !== null
+					? String(selectedCheckpoint)
+					: null,
+			...chartsParams(
+				{
+					settings: systemSettings,
+					filter: systemFilter,
+					view: systemView,
+					overrides: systemOverrides
+				},
+				'sys.',
+				SYSTEM_DEFAULTS
+			)
+		}),
+		{ push: ['tab'] }
+	);
 
 	// Ticks once a second while running, for the live duration.
 	let now = $state(Date.now());
@@ -436,15 +459,7 @@
 	{@const r = run.data}
 	<div class="mx-auto max-w-[1600px]">
 		<header class="mb-5">
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, plus the list's query -->
-			<a
-				href={backTo.href}
-				class="mb-2 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-			>
-				<ArrowLeft class="size-4" />
-				{backTo.label}
-			</a>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			<BackLink fallback={backFallback} />
 			<div class="flex flex-wrap items-start gap-x-6 gap-y-3">
 				<div class="min-w-0">
 					<div class="flex flex-wrap items-center gap-3">
@@ -777,11 +792,7 @@
 					<div class="grid min-w-0">
 						<dt class="truncate text-xs text-muted-foreground" title={key}>
 							<!-- eslint-disable svelte/no-navigation-without-resolve -- metricHref resolves it -->
-							<a
-								class="hover:underline"
-								href={metricHref(project, key)}
-								onclick={rememberRun}
-							>
+							<a class="hover:underline" href={metricHref(project, key)}>
 								<!-- eslint-enable svelte/no-navigation-without-resolve -->
 								{currentRegistry().describe(key).label || key}
 							</a>

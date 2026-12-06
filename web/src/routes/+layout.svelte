@@ -5,6 +5,7 @@
 	import { ModeWatcher, setMode } from 'mode-watcher';
 	import { untrack } from 'svelte';
 	import { onNavigate } from '$app/navigation';
+	import { trackHistory } from '#lib/history.svelte.js';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
@@ -34,6 +35,9 @@
 
 	// From one page to another, a short cross-fade (where the browser can, and nobody asked for
 	// less motion). Not when only the page's state changes (a filter, a sort): that's in place.
+	// Where back links go: the entries of this tab's history (lib/history.svelte.ts).
+	trackHistory();
+
 	onNavigate((navigation) => {
 		if (
 			!document.startViewTransition ||

@@ -12,11 +12,7 @@
 
 	import { apiJson, apiSend } from '#lib/api/client.js';
 	import type { ProjectInfo, RunSummary } from '#lib/api/types.js';
-	import {
-		DEFAULT_SETTINGS,
-		type ChartSeries,
-		type ChartSettings
-	} from '#lib/charts/settings.js';
+	import { type ChartSeries, type ChartSettings } from '#lib/charts/settings.js';
 	import ChartsPanel from '#lib/components/app/ChartsPanel.svelte';
 	import ComputedDefinition from '#lib/components/app/ComputedDefinition.svelte';
 	import FamilyEditor from '#lib/components/app/FamilyEditor.svelte';
@@ -32,6 +28,7 @@
 	import { RunList } from '#lib/runs/list.svelte.js';
 	import { metricHref as metricHrefIn } from '#lib/metrics/href.js';
 	import { own as ownValue } from '#lib/group.js';
+	import { chartsParams, readCharts, syncUrl } from '#lib/url-state.svelte.js';
 
 	/** Runs charted in the preview. */
 	const PREVIEW_RUNS = 5;
@@ -100,10 +97,12 @@
 			runs: [{ id: r.id, startMs: r.start_ms }]
 		}))
 	);
-	let settings = $state<ChartSettings>({ ...DEFAULT_SETTINGS });
-	let metricFilter = $state('');
-	let view = $state<[number, number] | null>(null);
-	let overrides = $state({});
+	const chartsStart = readCharts();
+	let settings = $state<ChartSettings>(chartsStart.settings);
+	let metricFilter = $state(chartsStart.filter);
+	let view = $state<[number, number] | null>(chartsStart.view);
+	let overrides = $state(chartsStart.overrides);
+	syncUrl(() => chartsParams({ settings, filter: metricFilter, view, overrides }));
 
 	// ---- A group: its metrics ----
 	let keys = $state<string[]>([]);

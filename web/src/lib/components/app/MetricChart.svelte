@@ -53,7 +53,6 @@
 	import { cursor, moveCursor } from '#lib/charts/cursor.svelte.js';
 	import { sharedLevels, type LineSpan } from '#lib/charts/levels.js';
 	import { nearestMarker, type ChartMarker } from '#lib/charts/markers.js';
-	import { nav } from '#lib/nav.svelte.js';
 	import { notifyError } from '#lib/notify.js';
 
 	import ChartToolbar from './ChartToolbar.svelte';
@@ -142,18 +141,6 @@
 	});
 	const wantLog = $derived(logChoice ?? pageSettings.logY);
 
-	/** The metric's page links back here: this run, or the run list. */
-	const tabLabel = () => {
-		const id = page.route.id ?? '';
-		if (id.endsWith('/overview')) return 'Overview';
-		return id.endsWith('/compare') ? 'Compare' : `Runs of ${page.params.project ?? ''}`;
-	};
-	function rememberWayBack() {
-		nav.back = {
-			href: page.url.pathname + page.url.search,
-			label: nav.runName ?? tabLabel()
-		};
-	}
 	/** What's described, formatted and read: the metric, or a family's first member. */
 	const described = $derived(members?.[0] ?? metric);
 	const keyOf = (run: ChartRun) => run.key ?? metric;
@@ -878,11 +865,8 @@
 				>{/if}
 			{#if href}
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved by the caller -->
-				<a
-					class="truncate hover:underline"
-					{href}
-					title="Settings of this metric"
-					onclick={rememberWayBack}>{meta.label ?? title}</a
+				<a class="truncate hover:underline" {href} title="Settings of this metric"
+					>{meta.label ?? title}</a
 				>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			{:else}

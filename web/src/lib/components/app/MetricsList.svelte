@@ -18,16 +18,11 @@
 	import { isPattern } from '#lib/metrics/pattern.js';
 	import { BUILTIN, familyViews, type FamilyView, type Spec } from '#lib/metrics/registry.js';
 	import { projectMetrics, useProjectMetrics } from '#lib/metrics/store.svelte.js';
-	import { nav } from '#lib/nav.svelte.js';
 	import { groupBy } from '#lib/group.js';
 	import { metricHref } from '#lib/metrics/href.js';
+	import { param, syncUrl } from '#lib/url-state.svelte.js';
 
 	let { project, canEdit }: { project: string; canEdit: boolean } = $props();
-
-	// Metric pages opened from here link back here.
-	$effect(() => {
-		nav.back = null;
-	});
 
 	useProjectMetrics(() => project);
 	const defs = $derived(projectMetrics.project === project ? projectMetrics.defs : []);
@@ -46,8 +41,10 @@
 	});
 
 	// ---- Metrics: logged, computed, and described before they were logged ----
-	let query = $state('');
-	let show = $state<'all' | 'important' | 'computed' | 'hidden'>('all');
+	const SHOWS = ['all', 'important', 'computed', 'hidden'] as const;
+	let query = $state(param('q') ?? '');
+	let show = $state<(typeof SHOWS)[number]>(SHOWS.find((v) => v === param('show')) ?? 'all');
+	syncUrl(() => ({ q: query.trim() || null, show: show === 'all' ? null : show }));
 	const isComputed = (name: string) => projectMetrics.own(name)?.kind === 'formula';
 	const names = $derived(
 		[
@@ -411,6 +408,16 @@
 									? f.views.map((v) => VIEW_LABELS[v]).join(', ')
 									: 'not charted together'}
 							</span>
+							{#if canEdit && projectMetrics.own(f.def.name) && !BUILTIN.some((d) => d.name === f.def.name)}
+								<button
+									class="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground/60 hover:bg-muted hover:text-destructive"
+									aria-label={`Delete the family ${f.def.name}`}
+									title="Delete: its metrics stay, each with its own chart"
+									onclick={() => projectMetrics.remove(f.def.name)}
+								>
+									<Trash2 class="size-4" />
+								</button>
+							{/if}
 						</li>
 					{/each}
 				</ul>

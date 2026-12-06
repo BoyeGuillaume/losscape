@@ -3,13 +3,11 @@
 	import { Tooltip } from 'layerchart';
 	import { Chart, Points, Spline } from 'layerchart/canvas';
 	import { mode } from 'mode-watcher';
-	import { page } from '$app/state';
 
 	import { distinctTicks, isFlat, logTicks } from '#lib/charts/settings.js';
 	import { appearance, CHART_SIZES } from '#lib/appearance.svelte.js';
 	import { formatMetric, metricAxis } from '#lib/metric-units.js';
 	import { currentRegistry } from '#lib/metrics/store.svelte.js';
-	import { nav } from '#lib/nav.svelte.js';
 	import type { Dot } from '#lib/runs/board.js';
 
 	const MARKER = 4;
@@ -165,10 +163,6 @@
 
 	let hovered = $state(false);
 	let overDot = $state(false);
-
-	function rememberWayBack() {
-		nav.back = { href: page.url.pathname + page.url.search, label: 'Overview' };
-	}
 </script>
 
 <section
@@ -181,7 +175,7 @@
 	<header class="flex min-h-7 items-baseline gap-2">
 		<h3 class="truncate font-mono text-sm font-medium" title={meta.description ?? metric}>
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the page -->
-			<a class="hover:underline" {href} onclick={rememberWayBack}>{meta.label || metric}</a>
+			<a class="hover:underline" {href}>{meta.label || metric}</a>
 		</h3>
 		{#if note}<span class="ml-auto min-w-0 truncate text-xs text-muted-foreground" title={note}
 				>{note}</span

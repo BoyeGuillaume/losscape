@@ -25,7 +25,7 @@
 	import { compareMetrics } from '#lib/runs/compare.js';
 	import { RunList } from '#lib/runs/list.svelte.js';
 	import { selectionOf } from '#lib/runs/selection.svelte.js';
-	import { param, syncUrl } from '#lib/url-state.svelte.js';
+	import { chartsParams, followUrl, param, readCharts, syncUrl } from '#lib/url-state.svelte.js';
 
 	/** Runs compared at most: the first picked ones (as many as a chart draws). */
 	const MAX_COMPARED = 40;
@@ -80,13 +80,33 @@
 	let metricOrder = $state<string[] | null>(param('mcols')?.split(',').filter(Boolean) ?? null);
 	const metrics = $derived(inOrder(compareMetrics(compared, registry), metricOrder));
 
-	syncUrl(() => ({
-		runs: selection.size && selection.size <= MAX_COMPARED ? selection.ids.join(',') : null,
-		ref: reference && reference !== compared[0] ? shortId(reference.id) : null,
-		mcols: metricOrder?.join(',') ?? null,
-		view: compareView === 'side' ? null : compareView,
-		metric: compareView === 'effects' ? effectsMetric : null
-	}));
+	syncUrl(
+		() => ({
+			runs: selection.size && selection.size <= MAX_COMPARED ? selection.ids.join(',') : null,
+			ref: reference && reference !== compared[0] ? shortId(reference.id) : null,
+			mcols: metricOrder?.join(',') ?? null,
+			view: compareView === 'side' ? null : compareView,
+			metric: compareView === 'effects' ? effectsMetric : null,
+			...chartsParams({ settings, filter: metricFilter, view, overrides }),
+			...chartsParams(
+				{
+					settings: systemSettings,
+					filter: systemFilter,
+					view: systemView,
+					overrides: systemOverrides
+				},
+				'sys.',
+				SYSTEM_DEFAULTS
+			)
+		}),
+		{ push: ['view'] }
+	);
+	// Back and forward between its views: each is a history entry.
+	followUrl(
+		(params) => (VIEWS.some((v) => v.id === params.get('view')) ? params.get('view')! : 'side'),
+		() => compareView,
+		(v) => (compareView = v)
+	);
 
 	// ---- Charts ----
 	const series = $derived<ChartSeries[]>(
@@ -97,15 +117,18 @@
 			runs: [{ id: r.id, startMs: r.start_ms }]
 		}))
 	);
-	let settings = $state<ChartSettings>({ ...DEFAULT_SETTINGS });
-	let metricFilter = $state('');
-	let view = $state<[number, number] | null>(null);
-	let overrides = $state({});
-	// System metrics: against each run's time, settings of their own.
-	let systemSettings = $state<ChartSettings>({ ...DEFAULT_SETTINGS, x: 'relative' });
-	let systemFilter = $state('');
-	let systemView = $state<[number, number] | null>(null);
-	let systemOverrides = $state({});
+	const chartsStart = readCharts();
+	let settings = $state<ChartSettings>(chartsStart.settings);
+	let metricFilter = $state(chartsStart.filter);
+	let view = $state<[number, number] | null>(chartsStart.view);
+	let overrides = $state(chartsStart.overrides);
+	// System metrics: against each run's time, settings of their own (`sys.` in the URL).
+	const SYSTEM_DEFAULTS: ChartSettings = { ...DEFAULT_SETTINGS, x: 'relative' };
+	const systemStart = readCharts('sys.', SYSTEM_DEFAULTS);
+	let systemSettings = $state<ChartSettings>(systemStart.settings);
+	let systemFilter = $state(systemStart.filter);
+	let systemView = $state<[number, number] | null>(systemStart.view);
+	let systemOverrides = $state(systemStart.overrides);
 	const openRun = (id: string) =>
 		goto(resolve('/p/[project]/r/[run]', { project, run: shortId(id) }));
 	const runById = $derived(new Map(all.map((r) => [r.id, r])));

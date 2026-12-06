@@ -91,6 +91,18 @@ which view it is. Change it as you like (anyone can: it's only your page), then 
 board**; editors can also **Make it the board**, for everyone. A view's board is in the page's
 address, so a link to it shows the same board to whoever opens it.
 
+## Links and going back
+
+What a page shows is in its address: a run's tab, the filter, sort and columns, the charts'
+settings and zoom, the view of Compare, the Overview's value modes. Copied, the link opens the
+same page for anyone who can see the project (a guest doesn't see checkpoints). Signed out, it
+opens there once signed in.
+
+The **←** at the top of a run's or a metric's page goes back to the page before it in this tab,
+as it was left (say a run, from one of its charts, or the Overview), and says which. Opened from a
+link or reloaded, it goes to the page's parent: the run list, or Metrics. A run's tabs and
+Compare's views are entries of the browser's history: its back button goes from tab to tab.
+
 ## Tags
 
 The **Tags** tab lists the project's tags, with how many runs have each: click that number to
