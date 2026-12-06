@@ -61,6 +61,7 @@ export const SECTIONS: DocSection[] = [
 	{
 		title: 'Reference',
 		pages: [
+			{ slug: 'reference/whats-new', label: "What's new", live: true },
 			{ slug: 'reference/sdk', label: 'Python SDK', live: true },
 			{ slug: 'server/settings', label: 'Server settings' },
 			{ slug: 'reference/releasing', label: 'Publishing releases' }
