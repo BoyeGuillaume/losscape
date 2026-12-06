@@ -8,6 +8,7 @@
 	import Star from '@lucide/svelte/icons/star';
 	import X from '@lucide/svelte/icons/x';
 	import { untrack } from 'svelte';
+	import Archive from '@lucide/svelte/icons/archive';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -81,6 +82,7 @@
 	import { buildCatalog } from '#lib/runs/catalog.js';
 	import { availableKeys } from '#lib/runs/columns.js';
 	import { projectTags } from '#lib/tags/store.svelte.js';
+	import { projectsChanged } from '#lib/projects.svelte.js';
 	import { RunList } from '#lib/runs/list.svelte.js';
 	import { selectionOf } from '#lib/runs/selection.svelte.js';
 	import { SaveQueue, typingInField, type SaveStatus } from '#lib/save-queue.js';
@@ -117,6 +119,41 @@
 	const registry = $derived(currentRegistry());
 	const describe = (key: string) => registry.describe(key);
 	const all = $derived((list?.runs ?? []).map((r) => withMetrics(r, registry)));
+	/** The picked runs that are here (the selection is shared with the other pages). */
+	const pickedHere = $derived(all.filter((r) => selection.has(r.id)).map((r) => r.id));
+
+	/** Archives runs (restores them, for Undo), as on the Runs page. */
+	async function setArchived(ids: string[], archive: boolean, undoable = true) {
+		const action = archive ? 'archive' : 'restore';
+		const pending = toast.loading(`${archive ? 'Archiving' : 'Restoring'} ${ids.length} runs…`);
+		try {
+			const { changed } = await apiSend<{ changed: number }>(
+				'POST',
+				`${projectPath}/runs/${action}`,
+				{ runs: ids }
+			);
+			const days = info.data?.archive_days;
+			const what = `${changed} ${changed === 1 ? 'run' : 'runs'}`;
+			toast.success(archive ? `${what} archived` : `${what} restored`, {
+				id: pending,
+				description: archive
+					? `Hidden from the board and the run list; deleted for good in ${days ?? 30} days unless restored (Runs, Archived).`
+					: `Back on the board of ${project}.`,
+				action: undoable
+					? { label: 'Undo', onClick: () => void setArchived(ids, !archive, false) }
+					: undefined
+			});
+			if (archive) selection.toggle(ids, false);
+			list?.refresh();
+			info.refresh();
+			projectsChanged();
+		} catch (err) {
+			toast.error(archive ? "Couldn't archive the runs" : "Couldn't restore the runs", {
+				id: pending,
+				description: errorMessage(err)
+			});
+		}
+	}
 	const runById = $derived(new Map(all.map((r) => [r.id, r])));
 
 	// ---- The board: what it shows is edited here, and saved with the project ----
@@ -761,6 +798,17 @@
 						)}
 				>
 					Add the {shown.length} shown
+				</Button>
+			{/if}
+			{#if canEdit && pickedHere.length}
+				<Button
+					variant="outline"
+					size="sm"
+					class="h-7"
+					title="Hide them from the board and the run list; restore them from Runs, Archived"
+					onclick={() => setArchived(pickedHere, true)}
+				>
+					<Archive /> Archive
 				</Button>
 			{/if}
 			<Button variant="ghost" size="sm" class="h-7" onclick={() => selection.clear()}>

@@ -7,6 +7,8 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { isModelMetric } from '#lib/metrics/registry.js';
 	import { currentRegistry } from '#lib/metrics/store.svelte.js';
+	import { detectFamilies } from '#lib/metrics/families.js';
+	import { familyMembers } from '#lib/metrics/family.js';
 	import { availableKeys, BASE_COLUMNS, column } from '#lib/runs/columns.js';
 
 	let {
@@ -34,10 +36,25 @@
 		const q = query.trim().toLowerCase();
 		const summary = keys.summary.map((k) => `summary.${k}`);
 		const model = (id: string) => isModelMetric(id.slice('summary.'.length));
+		// Families with at least two members in the summaries: found in names, or the project's.
+		const patterns = new Set([
+			...currentRegistry().allFamilies.map((d) => d.name),
+			...detectFamilies(keys.summary).map((f) => f.pattern)
+		]);
+		const registry = currentRegistry();
+		const families = [...patterns]
+			.filter((name) => {
+				const def = registry.family(name) ?? { name, kind: 'family' as const, spec: {} };
+				return familyMembers(def, keys.summary).length >= 2;
+			})
+			.sort()
+			.map((p) => `family:${p}`);
 		const groups: [string, string[]][] = [
 			['Run', BASE_COLUMNS],
 			// What run.describe_model() recorded: parameters, FLOPs, size.
 			['Model', summary.filter(model)],
+			// A family's members in one column, as small bars.
+			['Families', families],
 			['Config', keys.config.map((k) => `config.${k}`)],
 			['Summary', summary.filter((id) => !model(id))]
 		];

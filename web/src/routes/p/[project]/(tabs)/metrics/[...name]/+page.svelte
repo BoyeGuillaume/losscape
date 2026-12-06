@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Eye from '@lucide/svelte/icons/eye';
+	import Plus from '@lucide/svelte/icons/plus';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import Star from '@lucide/svelte/icons/star';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -18,7 +19,9 @@
 	} from '#lib/charts/settings.js';
 	import ChartsPanel from '#lib/components/app/ChartsPanel.svelte';
 	import ComputedDefinition from '#lib/components/app/ComputedDefinition.svelte';
+	import FamilyEditor from '#lib/components/app/FamilyEditor.svelte';
 	import MetricSettings from '#lib/components/app/MetricSettings.svelte';
+	import { familyMembers } from '#lib/metrics/family.js';
 	import RenameMetricDialog from '#lib/components/app/RenameMetricDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { withMetrics } from '#lib/metrics/apply.js';
@@ -37,6 +40,9 @@
 	/** A metric, or a group's pattern (`val/*`). */
 	const name = $derived(page.params.name ?? '');
 	const group = $derived(name.endsWith('/*'));
+	/** A family: one of the project's (or built in), or a pattern that could be one. */
+	const familyDef = $derived(projectMetrics.registry.family(name));
+	const isFamily = $derived(!group && (!!familyDef || /\{\w+\}/.test(name)));
 	const prefix = $derived(group ? name.slice(0, -1) : '');
 	const projectPath = $derived(`/projects/${encodeURIComponent(project)}`);
 	const listHref = $derived(resolve('/p/[project]/(tabs)/metrics', { project }));
@@ -66,7 +72,11 @@
 	const shownIn = $derived(
 		runs
 			.map((r) => withMetrics(r, registry))
-			.filter((r) => isSystem || ownValue(r.summary, name) !== undefined)
+			.filter((r) =>
+				isFamily
+					? members.some((m) => ownValue(r.summary, m) !== undefined)
+					: isSystem || ownValue(r.summary, name) !== undefined
+			)
 			.sort((a, b) => b.created_at_ms - a.created_at_ms)
 	);
 	/** Runs that logged it but show it under another name. */
@@ -103,7 +113,13 @@
 			() => (keys = [])
 		);
 	});
-	const members = $derived(group ? keys.filter((k) => k.startsWith(prefix)) : []);
+	const members = $derived(
+		group
+			? keys.filter((k) => k.startsWith(prefix))
+			: isFamily
+				? familyMembers(familyDef ?? { name, kind: 'family', spec: {} }, keys)
+				: []
+	);
 
 	// ---- Actions ----
 	let renaming = $state(false);
@@ -153,7 +169,7 @@
 <div class="grid max-w-5xl gap-6">
 	<div class="grid gap-2">
 		<div class="flex flex-wrap items-center gap-3">
-			{#if !group}
+			{#if !group && (!isFamily || familyDef)}
 				<button
 					class={[
 						'flex size-8 items-center justify-center rounded-md hover:bg-muted disabled:pointer-events-none',
@@ -178,6 +194,8 @@
 				<span class="truncate font-mono">{group ? prefix : name}</span>
 				{#if group}<span class="text-base font-normal text-muted-foreground"
 						>settings for all its metrics</span
+					>{:else if isFamily}<span class="text-base font-normal text-muted-foreground"
+						>a family of {members.length} metrics</span
 					>{:else if meta.label}<span
 						class="truncate text-base font-normal text-muted-foreground"
 						>{meta.label}</span
@@ -194,6 +212,7 @@
 								: ''}
 				</span>
 				<Button
+					class={isFamily && !familyDef ? 'hidden' : undefined}
 					variant="outline"
 					size="sm"
 					disabled={!canEdit}
@@ -237,8 +256,11 @@
 					{#if computed && !own?.spec.expression?.trim()}Shows up here once it has a
 						formula.{:else if !list?.runs}Loading runs…{:else if series.length}The {series.length}
 						latest
-						{series.length === 1 ? 'run' : 'runs'}{isSystem ? '' : ' with it'}; settings
-						below apply here at once.{:else}No run has it yet.{/if}
+						{series.length === 1 ? 'run' : 'runs'}{isSystem
+							? ''
+							: ' with it'}{#if isFamily}, in every way a family can be charted:
+							choose which the run pages show in the Families card of the Metrics tab{:else};
+							settings below apply here at once{/if}.{:else}No run has it yet.{/if}
 				</div>
 			</header>
 			{#if series.length}
@@ -263,35 +285,68 @@
 						bind:view
 						bind:overrides
 						renames={(id) => runById.get(id)}
-						only={name}
+						only={isFamily ? undefined : name}
+						family={isFamily ? name : undefined}
+						summaryOf={(id) => shownIn.find((r) => r.id === id)?.summary}
 					/>
 				</div>
 			{/if}
 		</section>
 	{/if}
 
-	<section class="section">
-		<header class="section-head">
-			<h2 class="section-title">Settings</h2>
-			<div class="section-description">
-				{#if group}
-					They apply to every metric under <span class="font-mono">{prefix}</span>, unless
-					the metric sets its own. Auto keeps the defaults.
-				{:else}
-					Auto keeps what it gets from its group or the defaults (shown in brackets).
+	{#if isFamily}
+		<section class="section overflow-visible">
+			<header class="section-head">
+				<h2 class="section-title">Definition</h2>
+				<div class="section-description">
+					{#if familyDef}What's in it, and how it's charted.{#if !canEdit}
+							Only editors can change it.{/if}{:else}Found in the metric names: not a
+						family yet.{/if}
+				</div>
+			</header>
+			<div>
+				{#if familyDef}
+					<FamilyEditor {project} {name} {keys} {canEdit} />
+				{:else if canEdit}
+					<Button
+						variant="outline"
+						onclick={() =>
+							projectMetrics.replace(null, {
+								name,
+								kind: 'family',
+								spec: { views: ['lines'] }
+							})}><Plus /> Create this family</Button
+					>
 				{/if}
-				{#if !canEdit}Only editors can change them.{/if}
 			</div>
-		</header>
-		<div>
-			<MetricSettings {name} {canEdit} />
-		</div>
-	</section>
+		</section>
+	{/if}
 
-	{#if group}
+	{#if !isFamily || familyDef}
 		<section class="section">
 			<header class="section-head">
-				<h2 class="section-title">Metrics in {prefix}</h2>
+				<h2 class="section-title">Settings</h2>
+				<div class="section-description">
+					{#if group}
+						They apply to every metric under <span class="font-mono">{prefix}</span>,
+						unless the metric sets its own. Auto keeps the defaults.
+					{:else}
+						Auto keeps what it gets from its group or the defaults (shown in brackets).
+					{/if}
+					{#if !canEdit}Only editors can change them.{/if}
+				</div>
+			</header>
+			<div>
+				<MetricSettings {name} {canEdit} />
+			</div>
+		</section>
+	{/if}
+
+	<!-- A family lists its metrics in its definition, above; one not made yet, here. -->
+	{#if group || (isFamily && !familyDef)}
+		<section class="section">
+			<header class="section-head">
+				<h2 class="section-title">{isFamily ? 'Its metrics' : `Metrics in ${prefix}`}</h2>
 			</header>
 			<div>
 				<ul class="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">

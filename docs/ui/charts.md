@@ -86,20 +86,58 @@ band: mean ± standard deviation, or min to max across the runs.
 
 ### Families
 
-Metrics that differ by a number in their name, like `val/pck-4`, `val/pck-8` and `val/pck-16`,
-can be charted as a family. The **Families** card of the Metrics tab lists them (it finds those
-of at least three metrics) and sets how each is charted:
+A family is metrics charted together, like those of a model's layers. The **Families** section
+of the Metrics tab lists the project's; **+ Family** makes one, and clicking one opens its page,
+where it's set up:
 
-- **In one chart**: the family's metrics share one chart, named by its pattern
-  (`val/pck-{k}`), in place of a chart each. With one run, each metric is a line of its own;
-  with several, each run is a line: the mean of its metrics, with their spread as a band
-  (**Groups** chooses which spread).
-- **Against the number**: each run's value against the number in the name, one line per run, in
-  a **Families** section above the other charts.
-- **Both**, or **Not together**.
+- **Name**: its charts' title (or its display name, below), and its page.
+- **Its metrics**, either:
+  - **by a pattern**: their name, with the part that varies written `{name}`:
+    `layers/{i}/grad_norm`, `loss/{task}`. Metrics logged later that match it join it.
+  - **picked one by one**: added by name, put in order, each with a label of its own for the
+    charts (`classif.` for `loss/cls`). **Pick them one by one instead** turns a pattern's
+    metrics into such a list, to add or drop some.
+
+  Either way, the eye next to a metric hides it from the family's charts and column (it stays
+  in the family, and has its own chart).
+- **Unit of** what varies: `16` in `val/pck-16` as `16 px`, in the charts' labels and axes. The
+  unit of the values is in the settings.
+- **Charted, on run pages**: how (below). Its page shows it the same way.
+- **Settings**, as for any metric: display name, description, which way is better, summary,
+  unit, range. Its metrics take them, unless they set their own. The ★ marks it important:
+  its charts come first, and it's a default column. **Hidden** leaves its metrics out of charts.
+
+Under the list, **Found in the metric names** offers the families the names suggest: metrics
+differing only by a number, wherever it is (at least three); **Create** makes one. A metric can
+be in several families: it's in the charts of each.
+
+For each family, pick any of these:
+
+- **Lines**: its metrics share one chart, named by its pattern (`val/pck-{k}`), in place of a
+  chart each. With one run, each metric is a line of its own; with several, each run is a line:
+  the mean of its metrics, with their spread as a band (**Groups** chooses which spread).
+- **Heatmap**: a row per metric, its steps across, its value as a colour, for one run (a menu
+  picks which; a group shows its runs' mean). How per-layer metrics read over a training. The
+  colours span the 2nd to the 98th percentile of the values, on a logarithmic scale when they
+  span orders of magnitude. Hover for a value; drag to zoom, double-click to zoom out.
+- **Small multiples**: a small chart per metric, every run in each, sharing the page's zoom and
+  cursor. A family of more than 12 shows its first 12, the others on asking.
+- **Against**: each run's value against the part that varies, one line per run, in a
+  **Families** section above the other charts. Its menu picks which value: the **last**, the
+  **best** (for metrics where lower or higher is better), or **at a step**, chosen with a slider
+  or wherever the pointer is on another chart. Numbers that grow by multiples (4, 8, 16, 32) go
+  on a logarithmic axis; **Log** switches it.
+
+None of them: not together. On every chart of a family, its title links to its page, which
+charts it the same way for the latest runs.
+
+A family can also be a column of the run tables (**Columns**, **Families**): each run's values
+as small bars, on one scale for the column, sorted by their mean. In place of a column each, it
+is one of the default columns.
 
 A machine's GPUs are families already: `system/gpu{i}/util`, `memory_usage`, `memory`, `power`
-and `temp` are each in one chart, a line per GPU. Change it in the same card.
+and `temp` are each in one chart, a line per GPU. Their pages change that; **Use the built-in
+definition** goes back.
 
 ## Exporting a chart
 

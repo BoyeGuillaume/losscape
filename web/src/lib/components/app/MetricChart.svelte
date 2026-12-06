@@ -86,7 +86,9 @@
 		selectedMarker = null,
 		onMarker,
 		fullscreen = false,
-		members
+		members,
+		memberLabel,
+		compact = false
 	}: {
 		/** The series to pick out, fading the others. */
 		highlight?: string | null;
@@ -118,6 +120,10 @@
 		fullscreen?: boolean;
 		/** A grouped family's metrics, `metric` being its pattern (`system/gpu{i}/util`). */
 		members?: string[];
+		/** What a family's member is called on its line (`3` for `layers/3/grad_norm`). */
+		memberLabel?: (key: string) => string;
+		/** Small, in a family's small multiples. */
+		compact?: boolean;
 	} = $props();
 	/** The full-screen view of this chart is open. */
 	let expanded = $state(false);
@@ -179,6 +185,7 @@
 	});
 	/** A member's name: its part of the name where the pattern's parameter is (`gpu3`). */
 	function memberName(key: string): string {
+		if (memberLabel) return memberLabel(key);
 		const at = metric.split('/').findIndex((part) => part.includes('{'));
 		return key.split('/')[at] ?? key;
 	}
@@ -854,7 +861,7 @@
 	class={[
 		'group/chart flex min-w-0 flex-col bg-card p-3 pb-1 text-card-foreground',
 		// Full screen: room on the right for the dialog's close button.
-		fullscreen ? 'h-full pr-12' : 'rounded-xl border shadow-xs'
+		fullscreen ? 'h-full pr-12' : compact ? 'rounded-lg border' : 'rounded-xl border shadow-xs'
 	]}
 	onpointerenter={() => (hovered = true)}
 	onpointerleave={() => (hovered = false)}
@@ -1048,7 +1055,11 @@
 	<div
 		class={[
 			'relative w-full',
-			fullscreen ? 'min-h-0 flex-1' : CHART_SIZES[appearance.current.chartSize].height,
+			fullscreen
+				? 'min-h-0 flex-1'
+				: compact
+					? 'h-36'
+					: CHART_SIZES[appearance.current.chartSize].height,
 			hoveredMarker && onMarker && 'cursor-pointer'
 		]}
 		bind:clientWidth={width}

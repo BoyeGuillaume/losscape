@@ -23,11 +23,14 @@
 	import { currentRegistry } from '#lib/metrics/store.svelte.js';
 	import {
 		column,
+		familyOf,
+		familyValues,
 		groupRuns,
 		isNumeric,
 		sortValue,
 		stepCount,
 		type Column,
+		type FamilyValue,
 		type RunGroup
 	} from '#lib/runs/columns.js';
 	import StateBadge from './StateBadge.svelte';
@@ -138,6 +141,22 @@
 		);
 
 	/** The best value of each column whose metric has a direction (highlighted). */
+	/** Each family column's scale: from its lowest member value to its highest, over the runs. */
+	const familyScale = $derived.by(() => {
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built once per change
+		const out = new Map<string, [number, number]>();
+		for (const id of columns) {
+			const pattern = familyOf(id);
+			if (pattern === null) continue;
+			let [lo, hi] = [Infinity, -Infinity];
+			for (const run of runs)
+				for (const { value } of familyValues(run, pattern))
+					[lo, hi] = [Math.min(lo, value), Math.max(hi, value)];
+			if (Number.isFinite(lo)) out.set(id, [Math.min(lo, 0), hi]);
+		}
+		return out;
+	});
+
 	const best = $derived.by(() => {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- filled, then returned
 		const out = new Map<string, number>();
@@ -257,6 +276,28 @@
 		return days <= 1 ? 'deleted within a day' : `deleted in ${days} days`;
 	}
 </script>
+
+{#snippet familyBars(id: string, values: FamilyValue[], scale: [number, number])}
+	<!-- A family's members as small bars, on the column's scale: runs compare at a glance. -->
+	{@const [lo, hi] = scale}
+	{@const span = hi - lo || 1}
+	<span
+		class="flex h-5 w-full items-end gap-px"
+		title={values
+			.map(
+				(v) =>
+					`${v.label}: ${formatCell(`summary.${familyOf(id)!.replace(/\{\w+\}/, v.label)}`, v.value)}`
+			)
+			.join('\n')}
+	>
+		{#each values as v (v.label)}
+			<span
+				class="min-w-px flex-1 rounded-t-[1px] bg-primary/70"
+				style:height={`${Math.max(8, ((v.value - lo) / span) * 100)}%`}
+			></span>
+		{/each}
+	</span>
+{/snippet}
 
 {#snippet sortArrow(id: string)}
 	{#if sort.id === id}
@@ -617,6 +658,12 @@
 									>
 								{:else if c.kind === 'group'}
 									<span class="truncate">{run.group_name ?? ''}</span>
+								{:else if c.kind === 'family'}
+									{@const values = familyValues(run, familyOf(c.id)!)}
+									{@const scale = familyScale.get(c.id)}
+									{#if values.length && scale}
+										{@render familyBars(c.id, values, scale)}
+									{/if}
 								{:else if c.kind === 'tags'}
 									<span class="flex min-w-0 gap-1 overflow-hidden">
 										{#each new Set(run.tags) as tag (tag)}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RunSummary } from '#lib/api/types.js';
-import { BASE_COLUMNS, compareRuns, sortValue } from './columns.js';
+import { BASE_COLUMNS, column, compareRuns, familyValues, sortValue } from './columns.js';
 
 function run(name: string, checkpoints: number, bytes: number): RunSummary {
 	return {
@@ -38,5 +38,22 @@ describe('checkpoints column', () => {
 			runs.toSorted(compareRuns('checkpoints', desc)).map((r) => r.name);
 		expect(order(true)).toEqual(['large', 'small', 'none']);
 		expect(order(false)).toEqual(['small', 'large', 'none']);
+	});
+});
+
+describe('a family as a column', () => {
+	const run = (summary: Record<string, unknown>) =>
+		({ summary, config: {} }) as unknown as RunSummary;
+
+	it('holds its members in order of the varying part, and sorts by their mean', () => {
+		const r = run({ 'layers/10/g': 3, 'layers/2/g': 1, 'layers/1/g': 2, loss: 5, 'layers/x/h': 9 });
+		expect(familyValues(r, 'layers/{k}/g')).toEqual([
+			{ label: '1', value: 2 },
+			{ label: '2', value: 1 },
+			{ label: '10', value: 3 }
+		]);
+		expect(sortValue(r, 'family:layers/{k}/g')).toBe(2);
+		expect(column('family:layers/{k}/g')).toMatchObject({ kind: 'family', label: 'layers/{k}/g' });
+		expect(sortValue(run({ loss: 1 }), 'family:layers/{k}/g')).toBeUndefined();
 	});
 });

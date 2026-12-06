@@ -19,6 +19,7 @@ import {
 } from '#lib/units.js';
 import { allReferences, FormulaError, parseFormula, type Formula } from './formula.js';
 import { compile, isPattern, match } from './pattern.js';
+import { isFamilyMember, passedOn } from './family.js';
 import { own } from '#lib/group.js';
 
 export type Direction = 'max' | 'min';
@@ -60,8 +61,20 @@ export type Spec = {
 	hidden?: boolean;
 	/** Computed metric: e.g. `2 * [val/p] * [val/r] / ([val/p] + [val/r])`. */
 	expression?: string;
-	/** How a family is charted (default `against`). */
+	/** How a family is charted (default `against`); older than `views`, read when it's absent. */
 	charts?: FamilyCharts;
+	/** A family's charts: `lines`, `heatmap`, `multiples`, `against` (none: not together). */
+	views?: FamilyView[];
+	/** A family's pattern, when it isn't its name (`layers/{i}/grad_norm`). */
+	pattern?: string;
+	/** A family's members, one by one, in order (rather than a pattern). */
+	members?: string[];
+	/** What a family's members are called in its charts, by metric. */
+	memberLabels?: Record<string, string>;
+	/** A family's members left out of its charts (and its column). */
+	hiddenMembers?: string[];
+	/** The unit of what varies across a family's members (`16` in `val/pck-16`: pixels). */
+	paramUnit?: UnitSpec;
 };
 /**
  * `grouped`: its members in one chart, over steps or time (a line each for one run, their
@@ -70,6 +83,28 @@ export type Spec = {
  */
 export type FamilyCharts = 'grouped' | 'against' | 'both' | 'none';
 export const familyCharts = (def: MetricDef): FamilyCharts => def.spec.charts ?? 'against';
+/**
+ * A family's charts. Over steps, in place of its members' own: `lines` (one chart, a line each
+ * for one run, their mean and range per run for several), `heatmap` (a row a member, colour the
+ * value), `multiples` (a small chart a member, every run in each). And `against`: each run's
+ * value against the family's parameter, in the Families section.
+ */
+export type FamilyView = 'lines' | 'heatmap' | 'multiples' | 'against';
+export const FAMILY_VIEWS: FamilyView[] = ['lines', 'heatmap', 'multiples', 'against'];
+/** Views over steps: they take the place of the members' charts. */
+export const STEP_VIEWS: FamilyView[] = ['lines', 'heatmap', 'multiples'];
+export function familyViews(def: MetricDef): FamilyView[] {
+	const views = def.spec.views;
+	if (Array.isArray(views)) return FAMILY_VIEWS.filter((v) => views.includes(v));
+	const charts = familyCharts(def);
+	return charts === 'grouped'
+		? ['lines']
+		: charts === 'against'
+			? ['against']
+			: charts === 'both'
+				? ['lines', 'against']
+				: [];
+}
 /**
  * `describe`: a metric, or a pattern of them (`val/*`: everything under val/);
  * `family`: metrics named by a number (`val/pck-{k}`), also charted against it;
@@ -210,8 +245,11 @@ function metaOf(s: Spec, def: MetricDef | null): Meta {
 export function problems(def: MetricDef): string[] {
 	const out: string[] = [];
 	if (!def.name.trim()) out.push('A name is needed.');
-	if (def.kind === 'family' && compile(def.name).params.length !== 1) {
-		out.push('A family pattern has exactly one {parameter}, e.g. val/pck-{k}.');
+	if (def.kind === 'family' && !def.spec.members) {
+		const pattern = def.spec.pattern ?? (isPattern(def.name) ? def.name : '');
+		if (pattern.trim() && compile(pattern).params.length !== 1) {
+			out.push('A family pattern has exactly one {parameter}, e.g. val/pck-{k}.');
+		}
 	}
 	if (def.kind === 'formula' && isPattern(def.name)) {
 		out.push('A computed metric has a plain name, without * or {…}.');
@@ -238,6 +276,8 @@ export class Registry {
 	private formulas = new Map<string, Formula>();
 	private formulaDefs = new Map<string, MetricDef>();
 	private metaCache = new Map<string, Meta>();
+	/** Families, the project's then built-in ones: their settings pass to their members. */
+	private familyDefs: MetricDef[];
 
 	constructor(defs: MetricDef[], builtin: MetricDef[] = BUILTIN) {
 		const valid = defs.filter((d) => problems(d).length === 0);
@@ -251,6 +291,7 @@ export class Registry {
 			} else if (!isPattern(d.name) && !this.exact.has(d.name)) this.exact.set(d.name, d);
 		}
 		for (const d of builtin) if (!isPattern(d.name)) this.builtinExact.set(d.name, d);
+		this.familyDefs = this.defs.filter((d) => d.kind === 'family');
 		// Least specific first, so more specific ones override them; among equally specific
 		// ones, earlier definitions win.
 		const rank = (d: MetricDef) => compile(d.name).literal;
@@ -260,7 +301,19 @@ export class Registry {
 				.sort((a, b) => rank(a.d) - rank(b.d) || b.i - a.i)
 				.map(({ d }) => d);
 		this.builtinPatterns = byRank(builtin.filter((d) => isPattern(d.name)));
-		this.patterns = byRank(valid.filter((d) => d.kind !== 'formula' && isPattern(d.name)));
+		// Families pass their settings on by membership (inheritedSpecs), not as patterns.
+		this.patterns = byRank(valid.filter((d) => d.kind === 'describe' && isPattern(d.name)));
+	}
+
+	/** A family by its name (the project's, else a built-in one), whatever its views. */
+	family(name: string): MetricDef | undefined {
+		return this.familyDefs.find((d) => d.name === name);
+	}
+
+	/** Every family, whatever its views. */
+	get allFamilies(): MetricDef[] {
+		const seen = new Set<string>();
+		return this.familyDefs.filter((d) => !seen.has(d.name) && seen.add(d.name));
 	}
 
 	/** Names of computed metrics. */
@@ -274,7 +327,7 @@ export class Registry {
 		return this.defs.filter((d) => {
 			if (d.kind !== 'family' || seen.has(d.name)) return false;
 			seen.add(d.name);
-			return familyCharts(d) !== 'none';
+			return familyViews(d).length > 0;
 		});
 	}
 
@@ -305,7 +358,11 @@ export class Registry {
 		return [
 			...this.builtinPatterns.filter((d) => match(d.name, key)).map((d) => d.spec),
 			this.builtinExact.get(key)?.spec ?? {},
-			...this.patterns.filter((d) => d.name !== key && match(d.name, key)).map((d) => d.spec)
+			...this.patterns.filter((d) => d.name !== key && match(d.name, key)).map((d) => d.spec),
+			// The families it's in: over the groups (`val/*`), under its own settings.
+			...this.familyDefs
+				.filter((d) => d.name !== key && isFamilyMember(d, key))
+				.map((d) => passedOn(d.spec))
 		];
 	}
 

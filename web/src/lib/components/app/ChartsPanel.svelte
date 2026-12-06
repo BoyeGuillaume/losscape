@@ -24,15 +24,25 @@
 	import * as Select from '#lib/components/ui/select/index.js';
 	import { Toggle } from '#lib/components/ui/toggle/index.js';
 	import { MetricSource } from '#lib/charts/source.js';
-	import { match } from '#lib/metrics/pattern.js';
-	import { familyCharts, isModelMetric, type Renames } from '#lib/metrics/registry.js';
+	import {
+		familyViews,
+		type MetricDef,
+		isModelMetric,
+		STEP_VIEWS,
+		type FamilyView,
+		type Renames
+	} from '#lib/metrics/registry.js';
 	import { currentRegistry } from '#lib/metrics/store.svelte.js';
 	import { onRestored } from '#lib/connection.svelte.js';
 	import { groupBy } from '#lib/group.js';
 	import { metricHref } from '#lib/metrics/href.js';
 	import CodeBlock from './CodeBlock.svelte';
 	import EmptyCard from './EmptyCard.svelte';
+	import { familyMembers, familyParam } from '#lib/metrics/family.js';
+	import { memberText } from '#lib/metrics/family-format.js';
 	import FamilyChart from './FamilyChart.svelte';
+	import FamilyHeatmap from './FamilyHeatmap.svelte';
+	import FamilyMultiples from './FamilyMultiples.svelte';
 	import MetricChart from './MetricChart.svelte';
 
 	type Extent = { min: number; max: number };
@@ -54,6 +64,7 @@
 		summaryOf,
 		onRename,
 		only,
+		family,
 		importantOnly = false,
 		highlight = null,
 		markers,
@@ -86,6 +97,8 @@
 		onRename?: (key: string) => void;
 		/** Just this metric's chart, without the toolbar (a metric's page). */
 		only?: string;
+		/** Just this family's charts, in every view (a family's page): its pattern. */
+		family?: string;
 		/** Only metrics marked important. */
 		importantOnly?: boolean;
 		/** The series to pick out in the charts, fading the others. */
@@ -202,20 +215,45 @@
 		return new MetricSource(registry, runs, extentOf);
 	});
 
+	/** The family charted alone (its page): its definition, or a pattern not yet one. */
+	const familyDef = $derived(
+		family
+			? (registry.family(family) ?? { name: family, kind: 'family' as const, spec: {} })
+			: null
+	);
+	/** Families by name, for their members' labels. */
+	const familyByName = $derived(
+		new Map([
+			...registry.allFamilies.map((d): [string, MetricDef] => [d.name, d]),
+			...(familyDef ? [[familyDef.name, familyDef] as [string, MetricDef]] : [])
+		])
+	);
+	const labelOf = (name: string) => (key: string) => {
+		const def = familyByName.get(name);
+		return def ? memberText(def, key) : key;
+	};
+	const paramOf = (name: string) => {
+		const def = familyByName.get(name);
+		return def ? familyParam(def) : 'member';
+	};
+	const titleOf = (name: string) => familyByName.get(name)?.spec.label?.trim() || name;
+
 	/** Metrics that could be charted here, important or not. */
 	const candidates = $derived(
 		only
 			? source.keys(true).filter((key) => key === only)
-			: source
-					.keys()
-					// System metrics have their own panel, except on a board of important ones.
-					.filter((key) =>
-						prefix
-							? key.startsWith(prefix)
-							: importantOnly || !key.startsWith(SYSTEM_PREFIX)
-					)
-					// Flat lines, on every run: charted only if asked for.
-					.filter((key) => !isModelMetric(key) || registry.describe(key).important)
+			: familyDef
+				? familyMembers(familyDef, source.keys(true))
+				: source
+						.keys()
+						// System metrics have their own panel, except on a board of important ones.
+						.filter((key) =>
+							prefix
+								? key.startsWith(prefix)
+								: importantOnly || !key.startsWith(SYSTEM_PREFIX)
+						)
+						// Flat lines, on every run: charted only if asked for.
+						.filter((key) => !isModelMetric(key) || registry.describe(key).important)
 	);
 	const keys = $derived(
 		candidates.filter((key) => !importantOnly || registry.describe(key).important)
@@ -229,36 +267,52 @@
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built once per change
 		const out = new Map<string, string[]>();
 		if (only) return out;
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this computation
-		const taken = new Set<string>();
+		if (familyDef) {
+			// Its page: as the run pages chart it (not together, if it isn't).
+			const steps = familyViews(familyDef).some((v) => STEP_VIEWS.includes(v));
+			if (steps && candidates.length >= 2) out.set(familyDef.name, candidates);
+			return out;
+		}
+		// A metric in several families is in each of their charts.
 		for (const def of registry.families) {
-			if (!['grouped', 'both'].includes(familyCharts(def))) continue;
-			const members = candidates
-				.filter((key) => !taken.has(key) && match(def.name, key))
-				.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-			if (members.length < 2) continue;
-			for (const key of members) taken.add(key);
-			out.set(def.name, members);
+			if (!familyViews(def).some((v) => STEP_VIEWS.includes(v))) continue;
+			const members = familyMembers(def, candidates);
+			if (members.length >= 2) out.set(def.name, members);
 		}
 		return out;
 	});
+	/** A grouped family's views over steps (lines, heatmap, small multiples), by pattern. */
+	const viewsOf = $derived(
+		new Map(
+			familyDef
+				? [[familyDef.name, familyViews(familyDef).filter((v) => STEP_VIEWS.includes(v))]]
+				: registry.families.map((def): [string, FamilyView[]] => [
+						def.name,
+						familyViews(def).filter((v) => STEP_VIEWS.includes(v))
+					])
+		)
+	);
 	/** A chart's metric's description; a family's is important when any of its members is. */
 	const important = (entry: string) =>
 		registry.describe(entry).important ||
 		(groups.get(entry)?.some((key) => registry.describe(key).important) ?? false);
 	/** What gets a chart: metrics, and grouped families where their first member was. */
 	const entries = $derived.by(() => {
-		const memberOf = new Map(
-			[...groups].flatMap(([name, members]) => members.map((key) => [key, name]))
-		);
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this computation
+		const familiesOf = new Map<string, string[]>();
+		for (const [name, members] of groups)
+			for (const key of members) familiesOf.set(key, [...(familiesOf.get(key) ?? []), name]);
 		const out: string[] = [];
 		for (const key of candidates) {
-			const family = memberOf.get(key);
-			if (family === undefined) {
+			const families = familiesOf.get(key);
+			if (families === undefined) {
 				if (!importantOnly || important(key)) out.push(key);
-			} else if (!out.includes(family) && (!importantOnly || important(family))) {
-				out.push(family);
+				continue;
 			}
+			// Its families, where their first metric would be.
+			for (const family of families)
+				if (!out.includes(family) && (!importantOnly || important(family)))
+					out.push(family);
 		}
 		return out;
 	});
@@ -267,14 +321,18 @@
 	const families = $derived(
 		prefix || !summaryOf
 			? []
-			: registry.families
-					.filter((def) => ['against', 'both'].includes(familyCharts(def)))
-					.map((def) => ({
-						def,
-						// Hidden metrics are still members of their family.
-						members: source.keys(true).filter((k) => match(def.name, k))
-					}))
-					.filter((f) => f.members.length >= 2)
+			: familyDef
+				? [{ def: familyDef, members: candidates }].filter(
+						(f) => f.members.length >= 2 && familyViews(f.def).includes('against')
+					)
+				: registry.families
+						.filter((def) => familyViews(def).includes('against'))
+						.map((def) => ({
+							def,
+							// Hidden metrics are still members of their family.
+							members: familyMembers(def, source.keys(true))
+						}))
+						.filter((f) => f.members.length >= 2)
 	);
 	const ranked = $derived(keys.some((k) => registry.describe(k).direction));
 
@@ -498,24 +556,66 @@
 			{#if open}
 				<div class={['panels', CHART_COLUMNS[appearance.current.columns].grid]}>
 					{#each sectionKeys as key (key)}
-						<MetricChart
-							{highlight}
-							{series}
-							metric={key}
-							members={groups.get(key)}
-							title={prefix ? key.slice(prefix.length) : key}
-							href={groups.has(key) ? undefined : metricHref(project, key)}
-							{source}
-							{onRename}
-							{markers}
-							{selectedMarker}
-							{onMarker}
-							{settings}
-							override={overrideOf(key)}
-							onOverride={(o) => setOverride(key, o)}
-							{xOptions}
-							bind:view
-						/>
+						{@const members = groups.get(key)}
+						{#if members && viewsOf.get(key)?.includes('heatmap')}
+							<FamilyHeatmap
+								name={key}
+								title={titleOf(key)}
+								href={metricHref(project, key)}
+								labelOf={labelOf(key)}
+								param={paramOf(key)}
+								{members}
+								{series}
+								{source}
+								{settings}
+								bind:view
+							/>
+						{/if}
+						{#if members && viewsOf.get(key)?.includes('multiples')}
+							<FamilyMultiples
+								name={key}
+								title={titleOf(key)}
+								href={metricHref(project, key)}
+								labelOf={labelOf(key)}
+								param={paramOf(key)}
+								{members}
+								{highlight}
+								{series}
+								{source}
+								{markers}
+								{selectedMarker}
+								{onMarker}
+								{settings}
+								override={overrideOf(key)}
+								{xOptions}
+								bind:view
+							/>
+						{/if}
+						{#if !members || viewsOf.get(key)?.includes('lines')}
+							<MetricChart
+								{highlight}
+								{series}
+								metric={key}
+								members={groups.get(key)}
+								memberLabel={members ? labelOf(key) : undefined}
+								title={members
+									? titleOf(key)
+									: prefix
+										? key.slice(prefix.length)
+										: key}
+								href={metricHref(project, key)}
+								{source}
+								{onRename}
+								{markers}
+								{selectedMarker}
+								{onMarker}
+								{settings}
+								override={overrideOf(key)}
+								onOverride={(o) => setOverride(key, o)}
+								{xOptions}
+								bind:view
+							/>
+						{/if}
 					{/each}
 				</div>
 			{/if}
@@ -547,7 +647,14 @@
 					{#if open}
 						<div class={['panels', CHART_COLUMNS[appearance.current.columns].grid]}>
 							{#each families as f (f.def.name)}
-								<FamilyChart def={f.def} members={f.members} {series} {summaryOf} />
+								<FamilyChart
+									def={f.def}
+									members={f.members}
+									{series}
+									{summaryOf}
+									{source}
+									href={metricHref(project, f.def.name)}
+								/>
 							{/each}
 						</div>
 					{/if}

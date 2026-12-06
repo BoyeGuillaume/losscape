@@ -13,10 +13,10 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.js';
 	import { detectFamilies } from '#lib/metrics/families.js';
+	import { familyMembers, familyPattern } from '#lib/metrics/family.js';
 	import { directionLabel, settingsLine, summaryLabel, unitLabel } from '#lib/metrics/labels.js';
-	import { isPattern, match } from '#lib/metrics/pattern.js';
-	import { BUILTIN, familyCharts, type FamilyCharts, type Spec } from '#lib/metrics/registry.js';
-	import * as Select from '#lib/components/ui/select/index.js';
+	import { isPattern } from '#lib/metrics/pattern.js';
+	import { BUILTIN, familyViews, type FamilyView, type Spec } from '#lib/metrics/registry.js';
 	import { projectMetrics, useProjectMetrics } from '#lib/metrics/store.svelte.js';
 	import { nav } from '#lib/nav.svelte.js';
 	import { groupBy } from '#lib/group.js';
@@ -106,57 +106,54 @@
 		return parts.join(' · ');
 	}
 
-	// ---- Families ----
-	const familyDefs = $derived(defs.filter((d) => d.kind === 'family'));
-	const builtinFamilies = BUILTIN.filter((d) => d.kind === 'family');
-	const candidates = $derived.by(() => {
-		const found = detectFamilies(keys);
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- local to this computation
-		const known = new Set(found.map((f) => f.pattern));
-		const membersOf = (pattern: string) =>
-			keys
-				.filter((k) => match(pattern, k))
-				.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-		const more = [
+	// ---- Families: the project's and built-in ones, and others found in metric names ----
+	const VIEW_LABELS: Record<FamilyView, string> = {
+		lines: 'lines',
+		heatmap: 'heatmap',
+		multiples: 'small multiples',
+		against: 'against'
+	};
+	const families = $derived(
+		registry.allFamilies
+			.map((def) => ({
+				def,
+				builtin: !projectMetrics.own(def.name) && BUILTIN.includes(def),
+				pattern: familyPattern(def),
+				members: familyMembers(def, keys),
+				views: familyViews(def)
+			}))
 			// Built-in ones (a machine's GPUs) where runs logged them.
-			...builtinFamilies
-				.map((d) => ({ pattern: d.name, members: membersOf(d.name) }))
-				.filter((f) => f.members.length >= 2),
-			...familyDefs.map((d) => ({ pattern: d.name, members: membersOf(d.name) }))
-		];
-		for (const f of more) {
-			if (known.has(f.pattern)) continue;
-			known.add(f.pattern);
-			found.push(f);
-		}
-		return found;
+			.filter((f) => !f.builtin || f.members.length > 0)
+	);
+	/** Families the names suggest, not made yet: offered to be. */
+	const suggested = $derived.by(() => {
+		const taken = new Set(
+			registry.allFamilies.flatMap((d) => [d.name, familyPattern(d) ?? d.name])
+		);
+		return detectFamilies(keys).filter((f) => !taken.has(f.pattern));
 	});
-
-	const FAMILY_CHARTS: { value: FamilyCharts; label: string }[] = [
-		{ value: 'grouped', label: 'In one chart' },
-		{ value: 'against', label: 'Against the number' },
-		{ value: 'both', label: 'Both' },
-		{ value: 'none', label: 'Not together' }
-	];
-	/** How a family is charted: the project's choice, else the built-in one, else not. */
-	function chartsOf(pattern: string): FamilyCharts {
-		const def =
-			familyDefs.find((d) => d.name === pattern) ??
-			builtinFamilies.find((d) => d.name === pattern);
-		return def ? familyCharts(def) : 'none';
+	function createFamily(pattern: string) {
+		projectMetrics.replace(null, { name: pattern, kind: 'family', spec: { views: ['lines'] } });
 	}
-	function setFamily(pattern: string, charts: FamilyCharts) {
-		const current = familyDefs.find((d) => d.name === pattern) ?? null;
-		const builtin = builtinFamilies.find((d) => d.name === pattern);
-		// The default again: nothing of the project's to keep.
-		if (charts === (builtin ? familyCharts(builtin) : 'none')) {
-			if (current) projectMetrics.replace(current, null);
-			return;
-		}
-		const spec: Spec = { ...current?.spec };
-		if (charts === 'against') delete spec.charts;
-		else spec.charts = charts;
-		projectMetrics.replace(current, { name: pattern, kind: 'family', spec });
+	/** A blank family, filled in on its page. */
+	function newFamily() {
+		let name = 'new-family';
+		for (let i = 2; registry.family(name) || keys.includes(name); i++) name = `new-family-${i}`;
+		projectMetrics.replace(null, { name, kind: 'family', spec: { views: ['lines'] } });
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- metricHref resolves it
+		void goto(href(name));
+	}
+	function toggleFamily(name: string) {
+		const own = projectMetrics.own(name);
+		const def = own ?? registry.family(name);
+		if (!def) return;
+		const important = def.spec.important ? undefined : true;
+		// A built-in family's settings become the project's.
+		projectMetrics.replace(own ?? null, {
+			name,
+			kind: 'family',
+			spec: { ...def.spec, important }
+		});
 	}
 
 	// ---- New computed metric: made blank, and filled in on its page ----
@@ -360,62 +357,94 @@
 		<header class="section-head">
 			<h2 class="section-title">Families</h2>
 			<div class="section-description">
-				Metrics that differ by a number in their name (<span class="font-mono"
-					>val/pck-4, val/pck-8, …</span
-				>) can be charted together: in one chart over the steps (a line each for one run,
-				their mean and range per run for several), or each run's value against the number.
+				Metrics charted together: those differing in one part of their name (a pattern,
+				<span class="font-mono">layers/{'{i}'}/grad_norm</span>) or picked one by one. As
+				lines, a heatmap, small multiples or against what varies; their settings (unit,
+				importance…) pass to their metrics. Click one to set it up.
 			</div>
+			{#if canEdit}
+				<div data-slot="section-action">
+					<Button size="sm" variant="outline" onclick={newFamily}>
+						<Plus /> Family
+					</Button>
+				</div>
+			{/if}
 		</header>
-		<div>
-			{#if candidates.length === 0}
-				<p class="text-sm text-muted-foreground">
-					None found: a family needs at least three metrics named like <span
-						class="font-mono">val/pck-4</span
-					>, <span class="font-mono">val/pck-8</span>,
-					<span class="font-mono">val/pck-16</span>.
-				</p>
-			{:else}
-				<ul class="divide-y border-y">
-					{#each candidates as f (f.pattern)}
-						{@const charts = chartsOf(f.pattern)}
+		<div class="grid gap-4">
+			{#if families.length}
+				<ul class="divide-y border-y" aria-label="Families">
+					{#each families as f (f.def.name)}
 						<li class="flex items-center gap-3 px-3 py-2">
-							<div class="flex min-w-0 flex-1 items-center gap-3">
-								<span class="font-mono text-sm">{f.pattern}</span>
-								<span class="truncate text-xs text-muted-foreground">
-									{f.members.length
-										? f.members
-												.map(
-													(m) =>
-														Object.values(
-															match(f.pattern, m) ?? {}
-														)[0] ?? m
-												)
-												.join(', ')
-										: 'no metric logged like this yet'}
-								</span>
-							</div>
-							<Select.Root
-								type="single"
-								value={charts}
-								onValueChange={(v) => setFamily(f.pattern, v as FamilyCharts)}
+							<button
+								class={[
+									'flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-muted disabled:pointer-events-none',
+									f.def.spec.important
+										? 'text-amber-500'
+										: 'text-muted-foreground'
+								]}
+								aria-pressed={!!f.def.spec.important}
+								aria-label={f.def.spec.important
+									? 'Unmark as important'
+									: 'Mark as important'}
 								disabled={!canEdit}
+								onclick={() => toggleFamily(f.def.name)}
 							>
-								<Select.Trigger
-									size="sm"
-									class="w-44 shrink-0"
-									aria-label={`How ${f.pattern} is charted`}
-								>
-									{FAMILY_CHARTS.find((c) => c.value === charts)?.label}
-								</Select.Trigger>
-								<Select.Content>
-									{#each FAMILY_CHARTS as c (c.value)}
-										<Select.Item value={c.value} label={c.label} />
-									{/each}
-								</Select.Content>
-							</Select.Root>
+								<Star class={['size-4', f.def.spec.important && 'fill-current']} />
+							</button>
+							<!-- eslint-disable svelte/no-navigation-without-resolve -- metricHref resolves it -->
+							<a class="font-mono text-sm hover:underline" href={href(f.def.name)}
+								>{f.def.spec.label || f.def.name}</a
+							>
+							<!-- eslint-enable svelte/no-navigation-without-resolve -->
+							<span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+								{f.pattern && f.pattern !== f.def.name
+									? `${f.pattern} · `
+									: !f.pattern
+										? 'picked metrics · '
+										: ''}{f.members.length}
+								{f.members.length === 1 ? 'metric' : 'metrics'}{f.builtin
+									? ' · built in'
+									: ''}
+							</span>
+							<span class="shrink-0 text-xs text-muted-foreground">
+								{f.views.length
+									? f.views.map((v) => VIEW_LABELS[v]).join(', ')
+									: 'not charted together'}
+							</span>
 						</li>
 					{/each}
 				</ul>
+			{/if}
+			{#if suggested.length}
+				<div class="grid gap-2">
+					<p class="text-xs font-medium text-muted-foreground">
+						Found in the metric names
+					</p>
+					<ul class="divide-y border-y" aria-label="Families found in the metric names">
+						{#each suggested as f (f.pattern)}
+							<li class="flex items-center gap-3 px-3 py-2">
+								<span class="font-mono text-sm">{f.pattern}</span>
+								<span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+									{f.members.length} metrics: {f.members.join(', ')}
+								</span>
+								{#if canEdit}
+									<Button
+										size="sm"
+										variant="outline"
+										class="h-7"
+										onclick={() => createFamily(f.pattern)}>Create</Button
+									>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{:else if !families.length}
+				<p class="text-sm text-muted-foreground">
+					None yet: make one, or log metrics named alike but for a number (<span
+						class="font-mono">val/pck-4</span
+					>, <span class="font-mono">val/pck-8</span>…) to have them offered here.
+				</p>
 			{/if}
 		</div>
 	</section>

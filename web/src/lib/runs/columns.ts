@@ -4,11 +4,14 @@
 import type { RunSummary } from '#lib/api/types.js';
 import { fieldValue, flatRun } from '#lib/filter.js';
 import { formatValue } from '#lib/format.js';
+import { detectFamilies } from '#lib/metrics/families.js';
+import { familyMembers } from '#lib/metrics/family.js';
+import { memberText } from '#lib/metrics/family-format.js';
 import { isModelMetric } from '#lib/metrics/registry.js';
 import { currentRegistry } from '#lib/metrics/store.svelte.js';
 
 export type ColumnKind =
-	'state' | 'created' | 'runtime' | 'steps' | 'checkpoints' | 'group' | 'tags' | 'value';
+	'state' | 'created' | 'runtime' | 'steps' | 'checkpoints' | 'group' | 'tags' | 'value' | 'family';
 export type Column = {
 	id: string;
 	/** Key shown in the header; `prefix` above it (config, summary). */
@@ -36,8 +39,36 @@ const BASE: Record<string, Column> = {
 };
 export const BASE_COLUMNS = Object.keys(BASE);
 
+/** A family's column (`family:layers/{k}/grad_norm`): its pattern; else null. */
+export const familyOf = (id: string) => (id.startsWith('family:') ? id.slice(7) : null);
+
+/** A run's values of a family's members, in the order of the varying part. */
+export type FamilyValue = { label: string; value: number };
+const familyCache = new WeakMap<RunSummary, Map<string, FamilyValue[]>>();
+export function familyValues(run: RunSummary, name: string): FamilyValue[] {
+	let byName = familyCache.get(run);
+	if (!byName) familyCache.set(run, (byName = new Map()));
+	let out = byName.get(name);
+	if (out) return out;
+	// The project's family of that name, or one found in metric names (its pattern).
+	const def = currentRegistry().family(name) ?? { name, kind: 'family' as const, spec: {} };
+	const summary = flatRun(run).summary;
+	out = familyMembers(def, summary.keys()).flatMap((key) => {
+		const value = summary.get(key);
+		return typeof value === 'number' && Number.isFinite(value)
+			? [{ label: memberText(def, key), value }]
+			: [];
+	});
+	byName.set(name, out);
+	return out;
+}
+
 export function column(id: string): Column {
 	if (BASE[id]) return BASE[id];
+	const family = familyOf(id);
+	if (family !== null) {
+		return { id, label: family, prefix: 'family', width: 150, kind: 'family', numeric: false };
+	}
 	const dot = id.indexOf('.');
 	return {
 		id,
@@ -75,8 +106,15 @@ export function sortValue(run: RunSummary, id: string, now = Date.now()): unknow
 			return run.group_name ?? undefined;
 		case 'tags':
 			return run.tags.length ? run.tags.join(', ') : undefined;
-		default:
+		default: {
+			// A family sorts by its members' mean.
+			const family = familyOf(id);
+			if (family !== null) {
+				const values = familyValues(run, family);
+				return values.length ? values.reduce((n, v) => n + v.value, 0) / values.length : undefined;
+			}
 			return fieldValue(run, id);
+		}
 	}
 }
 
@@ -141,8 +179,25 @@ export function defaultColumns(runs: RunSummary[]): string[] {
 			(!isModelMetric(key) || registry.describe(key).important) &&
 			sample.some((run) => typeof flatRun(run).summary.get(key) === 'number')
 	);
+	// A family's members (layers/0/grad_norm, layers/1/…) as one column of small bars, where the
+	// first of them would be.
+	const patterns = [
+		...registry.allFamilies.map((d) => d.name),
+		...detectFamilies(numericSummary).map((f) => f.pattern)
+	];
+	const familyOfKey = new Map<string, string>();
+	for (const name of patterns) {
+		const def = registry.family(name) ?? { name, kind: 'family' as const, spec: {} };
+		const members = familyMembers(def, numericSummary).filter((k) => !familyOfKey.has(k));
+		if (members.length >= 2) for (const k of members) familyOfKey.set(k, `family:${name}`);
+	}
+	const shown = (keys: string[]) => [
+		...new Set(keys.map((k) => familyOfKey.get(k) ?? `summary.${k}`))
+	];
 	const important = numericSummary.filter((key) => registry.describe(key).important);
 	const others = numericSummary.filter((key) => !registry.describe(key).important);
+	const importantIds = shown(important);
+	const otherIds = shown(others).filter((id) => !importantIds.includes(id));
 	return [
 		'state',
 		'created',
@@ -150,9 +205,8 @@ export function defaultColumns(runs: RunSummary[]): string[] {
 		'steps',
 		...(sample.some((run) => run.checkpoints > 0) ? ['checkpoints'] : []),
 		'tags',
-		...[...important, ...others.slice(0, Math.max(0, 6 - important.length))].map(
-			(k) => `summary.${k}`
-		)
+		...importantIds,
+		...otherIds.slice(0, Math.max(0, 6 - importantIds.length))
 	];
 }
 

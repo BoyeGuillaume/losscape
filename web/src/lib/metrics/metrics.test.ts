@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { effectiveSummary } from './apply.js';
-import { detectFamilies } from './families.js';
+import { detectFamilies, familyProblem } from './families.js';
 import { aggregated, allReferences, evaluate, parseFormula, references } from './formula.js';
 import { isAccepted, match } from './pattern.js';
 import { Registry, problems, unitOf, type MetricDef } from './registry.js';
@@ -272,6 +272,29 @@ describe('family detection', () => {
 		expect(match('val/pck-{k}px', 'val/pck-16px'), 'a suffix after the number').toEqual({
 			k: '16'
 		});
+	});
+
+	it('finds the number anywhere in the name', () => {
+		const layers = [0, 1, 2, 10].map((i) => `layers/${i}/grad_norm`);
+		expect(detectFamilies([...layers, 'layers/0/w'])).toEqual([
+			{ pattern: 'layers/{k}/grad_norm', members: layers }
+		]);
+		// Two numbers: the family more metrics share (4 layers, 2 heads).
+		const both = [0, 1, 2, 3].flatMap((l) => [0, 1].map((h) => `layer${l}/head${h}/entropy`));
+		const found = detectFamilies(both);
+		expect(found.map((f) => f.pattern)).toEqual([
+			'layer{k}/head0/entropy',
+			'layer{k}/head1/entropy'
+		]);
+		// A decimal is one number.
+		expect(detectFamilies(['lr0.1/acc', 'lr0.3/acc', 'lr1.5/acc'])[0].pattern).toBe('lr{k}/acc');
+	});
+
+	it('says what is wrong with a typed one', () => {
+		expect(familyProblem('loss/{task}', ['loss/a', 'loss/b'])).toBeNull();
+		expect(familyProblem('loss/task', ['loss/task'])).toMatch(/one part that varies/);
+		expect(familyProblem('{a}/{b}', ['x/y', 'z/w'])).toMatch(/one part that varies/);
+		expect(familyProblem('loss/{task}', ['loss/a'])).toMatch(/at least two/);
 	});
 });
 

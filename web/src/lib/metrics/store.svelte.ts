@@ -119,9 +119,9 @@ class ProjectMetrics {
 		this.registry = new Registry(defs);
 	}
 
-	/** A metric's own definition: its description, or its formula if it is computed. */
+	/** A name's own definition: a metric's description or formula, or a family. */
 	own(name: string): MetricDef | undefined {
-		return this.defs.find((d) => d.name === name && d.kind !== 'family');
+		return this.defs.find((d) => d.name === name);
 	}
 
 	/** Applies `next` now and saves it shortly after (several quick edits, one save). */
@@ -142,8 +142,10 @@ class ProjectMetrics {
 	/** Changes fields of a metric's own definition (undefined: back to inherited). */
 	patch(name: string, change: Partial<Spec>) {
 		const current = this.own(name);
-		const kind: Kind = current?.kind ?? 'describe';
-		const spec: Spec = { ...current?.spec, ...change };
+		// A built-in family's settings become the project's family, not a description.
+		const family = current ? undefined : this.registry.family(name);
+		const kind: Kind = current?.kind ?? (family ? 'family' : 'describe');
+		const spec: Spec = { ...(current?.spec ?? family?.spec), ...change };
 		for (const [k, v] of Object.entries(spec)) {
 			if (v === undefined) delete spec[k as keyof Spec];
 		}
