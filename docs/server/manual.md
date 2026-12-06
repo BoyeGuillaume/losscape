@@ -17,7 +17,7 @@ encrypted, and checked: each end verifies the other's certificate.
 From the published image (a Linux with glibc 2.36 or newer: Debian 12, Ubuntu 24.04...):
 
 ```sh
-id=$(docker create madproton/losscape:0.5.2)
+id=$(docker create madproton/losscape:0.6.0)
 sudo docker cp $id:/usr/local/bin/losscape-server /usr/local/bin/
 sudo mkdir -p /opt/losscape && sudo docker cp $id:/app/web /opt/losscape/web
 docker rm $id

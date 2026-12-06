@@ -17,8 +17,8 @@ It needs setting up once:
    `madproton/losscape`.
 
 ```sh
-git tag server-v0.5.2
-git push origin server-v0.5.2
+git tag server-v0.6.0
+git push origin server-v0.6.0
 ```
 
 ## The Python SDK
@@ -45,6 +45,6 @@ Also create the `pypi` environment under the repository's Settings → Environme
 reviewer there means every release waits for your approval.
 
 ```sh
-git tag sdk-v0.5.2
-git push origin sdk-v0.5.2
+git tag sdk-v0.6.0
+git push origin sdk-v0.6.0
 ```

@@ -31,7 +31,7 @@ Instead of building, you can run the [image from Docker Hub](https://hub.docker.
 In `.env`, next to `compose.yaml`, with the version you want:
 
 ```sh
-LOSSCAPE_IMAGE=madproton/losscape:0.5.2
+LOSSCAPE_IMAGE=madproton/losscape:0.6.0
 ```
 
 ```sh
